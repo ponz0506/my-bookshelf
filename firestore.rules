@@ -1,0 +1,32 @@
+rules_version = '2';
+// my本棚：わが家の本棚のアクセスルール
+// ・本棚の中身を読み書きできるのは、名簿（members）に入っている人だけ
+// ・招待コードを知っている人は「自分を名簿に足す」ことだけができる
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /households/{hid} {
+      function signedIn() { return request.auth != null; }
+      function isMember() { return signedIn() && request.auth.uid in resource.data.members; }
+
+      allow create: if signedIn()
+        && hid.size() >= 16
+        && request.resource.data.members == [request.auth.uid];
+
+      allow read: if isMember();
+
+      allow update: if signedIn() && request.resource.data.members.size() <= 10 && (
+        // 名簿の人は、抜けることも含めて更新できる
+        isMember()
+        // 名簿にない人は、自分を足して名前を書くことだけ
+        || (request.resource.data.members.hasAll(resource.data.members)
+            && request.resource.data.members.toSet().difference(resource.data.members.toSet()) == [request.auth.uid].toSet()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'names']))
+      );
+
+      match /books/{bookId} {
+        allow read, write: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/households/$(hid)).data.members;
+      }
+    }
+  }
+}

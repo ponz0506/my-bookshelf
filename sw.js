@@ -1,6 +1,6 @@
 // 一度開けば圏外でも動くようにするための仕組み（Service Worker）
-const VERSION = "v2";
-const APP = ["./", "index.html", "style.css", "app.js", "lib.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const VERSION = "v3";
+const APP = ["./", "index.html", "style.css", "app.js", "lib.js", "config.js", "firebase-backend.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(`app-${VERSION}`).then(c => c.addAll(APP)).then(() => self.skipWaiting()));
@@ -24,8 +24,8 @@ self.addEventListener("fetch", (e) => {
     );
     return;
   }
-  // 読み取りライブラリ（バージョン固定なので、一度取れば保存したものを使う）
-  if (url.hostname === "cdn.jsdelivr.net") {
+  // 読み取りライブラリとFirebase（バージョン固定なので、一度取れば保存したものを使う）
+  if (url.hostname === "cdn.jsdelivr.net" || (url.hostname === "www.gstatic.com" && url.pathname.startsWith("/firebasejs/"))) {
     e.respondWith(
       caches.open("lib").then(async c => {
         const hit = await c.match(e.request);

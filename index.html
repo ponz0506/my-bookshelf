@@ -22,12 +22,14 @@
   <button data-tab="check" class="active">🔍 持ってる？</button>
   <button data-tab="add">＋ 登録</button>
   <button data-tab="shelf">📚 本棚</button>
+  <button data-tab="share">👥 共有</button>
 </nav>
 
 <main>
   <!-- スキャン（チェック・登録で共用） -->
   <section id="scanArea">
     <p class="mode-hint" id="modeHint"></p>
+    <label class="check hidden" id="privateAddRow"><input type="checkbox" id="privateAdd"> 🔒 自分だけの本棚に入れる（同居人には見えません）</label>
     <div class="viewer" id="viewer">
       <video id="video" playsinline muted></video>
       <div class="guide"></div>
@@ -44,9 +46,17 @@
     <button id="manualAddOpen" class="link hidden-check">バーコードがない本を手入力で登録</button>
   </section>
 
+  <!-- 共有 -->
+  <section id="shareArea" class="hidden"><div id="shareBody"></div></section>
+
   <!-- 本棚 -->
   <section id="shelfArea" class="hidden">
     <input id="search" class="search" type="search" placeholder="タイトル・著者で検索">
+    <div class="chips hidden" id="scopeChips">
+      <button data-scope="all" class="chip active">すべて</button>
+      <button data-scope="home" class="chip">🏠 わが家</button>
+      <button data-scope="my" class="chip">🔒 自分だけ</button>
+    </div>
     <div class="sortrow">
       <select id="sort">
         <option value="new">登録が新しい順</option>
@@ -76,6 +86,7 @@
     <label>出版社<input name="publisher"></label>
     <label>ISBN（任意）<input name="isbn" inputmode="numeric"></label>
     <label>メモ<input name="memo" placeholder="例：文庫版・リビングの棚"></label>
+    <label class="check hidden" id="privateEditRow"><input type="checkbox" name="private"> 🔒 自分だけの本棚に入れる</label>
     <div class="row">
       <button value="cancel" class="secondary" formnovalidate>やめる</button>
       <button value="save" id="editSave">保存</button>
