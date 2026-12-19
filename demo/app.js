@@ -543,7 +543,7 @@ async function renderShelf() {
     renderShelf(); refreshCount();
   });
   const last = localStorage.getItem("demo-lastBackup");
-  $("demo-lastBackup").textContent = last ? `最後に書き出した日：${fmtDay(Number(last))}` : "まだ書き出していません";
+  $("lastBackup").textContent = last ? `最後に書き出した日：${fmtDay(Number(last))}` : "まだ書き出していません";
 }
 $("search").addEventListener("input", renderShelf);
 $("sort").addEventListener("change", renderShelf);
@@ -866,6 +866,8 @@ const sample = (isbn, title, author, publisher, daysAgo) => ({ id: isbn, isbn, t
   source: "見本", memo: "", shelfId: "demo", addedBy: "partner-demo", list: "want", createdAt: Date.now() - daysAgo * 864e5, updatedAt: 0 });
 share.books = [sample("9784167158057", "火花", "又吉直樹", "文藝春秋", 3), sample("9784087603255", "人間失格", "太宰治", "集英社", 10), { ...sample("9784003101018", "坊っちゃん", "夏目漱石", "岩波書店", 1), addedBy: "old-partner" }];
 share.booksLoaded = true;
+// 試作版の「共有先」はこの画面の中だけ（開き直すと見本に戻る）
+share.backend = { putBook() {}, deleteBook() {}, putMany() {} };
 
 // ================= 起動 =================
 setTab("check");
