@@ -637,7 +637,6 @@ function stopCamera() {
   $("stopBtn").classList.add("hidden");
 }
 $("startBtn").onclick = startCamera;
-$("viewer").onclick = () => { if (!stream) startCamera(); };
 $("stopBtn").onclick = () => { stopCamera(); statusEl.textContent = ""; };
 document.addEventListener("visibilitychange", () => { if (document.hidden && stream) stopCamera(); });
 
