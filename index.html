@@ -44,6 +44,28 @@
     <button id="manualAddOpen" class="link hidden-check">バーコードがない本を手入力で登録</button>
   </section>
 
+  <!-- ほしい本リスト（スキャン窓の下に出す） -->
+  <section id="wantArea" class="hidden">
+    <h3 id="wantHead">ほしい本リスト</h3>
+    <div class="tools">
+    <input id="wantSearch" class="search" type="search" placeholder="タイトル・著者で検索">
+    <div class="chips hidden" id="wantScopeChips" style="order:3">
+      <button data-wscope="all" class="chip active">すべて</button>
+      <button data-wscope="home" class="chip">🏠 わが家</button>
+      <button data-wscope="my" class="chip">🔒 自分だけ</button>
+    </div>
+    <div class="sortrow">
+      <select id="wantSort" aria-label="並べ替え">
+        <option value="new">追加が新しい順</option>
+        <option value="old">追加が古い順</option>
+        <option value="title">タイトル順</option>
+        <option value="author">著者順</option>
+      </select>
+    </div>
+    </div>
+    <ul id="wantList" class="list"></ul>
+  </section>
+
   <!-- 共有 -->
   <section id="shareArea" class="hidden"><div id="shareBody"></div></section>
 
@@ -95,6 +117,7 @@
 <nav class="tabs" aria-label="メニュー">
   <button data-tab="check" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span>持ってる？</span></button>
   <button data-tab="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>登録</span></button>
+  <button data-tab="want"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>ほしい</span></button>
   <button data-tab="shelf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M10 4v16M15 5l4 14.5"/></svg><span>本棚</span></button>
   <button data-tab="share"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.5"/><circle cx="17" cy="10" r="2.5"/><path d="M3 19c.8-3.4 3.2-5 6-5s5.2 1.6 6 5M15.5 14.5c2.6 0 4.4 1.4 5 4"/></svg><span>共有</span></button>
 </nav>

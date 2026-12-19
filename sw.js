@@ -1,5 +1,5 @@
 // 一度開けば圏外でも動くようにするための仕組み（Service Worker）
-const VERSION = "v8";
+const VERSION = "v10";
 const APP = ["./", "index.html", "style.css", "app.js", "lib.js", "config.js", "firebase-backend.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -16,7 +16,8 @@ self.addEventListener("fetch", (e) => {
   // アプリ本体：ネットにつながれば最新版、圏外なら保存しておいた版
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(e.request).then(res => {
+      // cache: "no-cache"：ブラウザが一時保存した古い版（GitHub Pagesは最大10分）を使わず、必ず新しい版を確かめる
+      fetch(e.request, { cache: "no-cache" }).then(res => {
         const copy = res.clone();
         caches.open(`app-${VERSION}`).then(c => c.put(e.request, copy));
         return res;
