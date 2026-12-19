@@ -91,7 +91,8 @@ function fmtDay(ms) { const d = new Date(ms); return `${d.getFullYear()}/${d.get
 function whoAdded(b) {
   if (shelfOf(b) === "my") return "自分だけの本棚";
   if (b.addedBy === share.uid) return "自分が登録";
-  const n = share.household && share.household.names && share.household.names[b.addedBy];
+  const h = share.household || {};
+  const n = (h.names && h.names[b.addedBy]) || (h.formerNames && h.formerNames[b.addedBy]);
   return n ? `${n}さんが登録` : "同居人が登録";
 }
 function coverHtml(b) {
@@ -414,6 +415,16 @@ const statusText = {
   cache: ["wait", "圏外のため、端末内のコピーを表示しています"],
   error: ["wait", "同期でエラーが起きました。時間をおいて開き直してください"],
 };
+// この端末の種類（例：Android・Chrome、iPhone・ホーム画面のアプリ）
+function deviceLabel() {
+  const ua = navigator.userAgent;
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iPad"
+    : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh/.test(ua) ? "Mac" : "その他";
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const br = standalone ? "ホーム画面のアプリ" : /EdgA?\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome"
+    : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "ブラウザ";
+  return `${os}・${br}`;
+}
 function fmtCode(c) { return c.match(/.{1,4}/g).join("-"); }
 function joinUrl(c) { return `${location.origin}${location.pathname}?join=${c}`; }
 
@@ -457,7 +468,14 @@ function renderShare() {
     return;
   }
   const h = share.household;
-  const names = Object.entries(h.names || {}).map(([u, n]) => `<li>${esc(n)}${u === share.uid ? "（自分）" : ""}</li>`).join("") || "<li>読み込み中…</li>";
+  const names = (h.members || []).map(u => {
+    const n = (h.names || {})[u] || "（名前なし）";
+    const d = (h.devices || {})[u];
+    const seen = d && d.seen && d.seen.toMillis ? `・最後に開いた日 ${fmtDay(d.seen.toMillis())}` : "";
+    const dev = u === share.uid ? `この端末（${esc(deviceLabel())}）` : d ? `${esc(d.label)}${seen}` : "端末情報なし（しばらく開かれていません）";
+    const btn = u === share.uid ? "" : `<button class="small danger" data-remove="${esc(u)}">外す</button>`;
+    return `<li><div class="mname">${esc(n)}${u === share.uid ? "（自分）" : ""}</div><div class="mdev">${dev}</div>${btn}</li>`;
+  }).join("") || "<li>読み込み中…</li>";
   const [cls, text] = statusText[share.status] || ["wait", "接続しています…"];
   el.innerHTML = `
     <div class="panel">
@@ -476,6 +494,12 @@ function renderShare() {
       <button id="leaveHome" class="danger">わが家の本棚から抜ける</button>
       <p class="note">抜けても本棚の本は消えません。招待コードがあれば、また参加できます。</p>
     </div>`;
+  el.querySelectorAll("[data-remove]").forEach(b => b.onclick = async () => {
+    const u = b.dataset.remove, n = (h.names || {})[u] || "名前なし";
+    if (!confirm(`「${n}」（${((h.devices || {})[u] || {}).label || "端末情報なし"}）をメンバーから外しますか？\nその端末では、わが家の本が見られなくなります。登録した本は消えません。\n外したあとも、招待コードがあればまた参加できます。`)) return;
+    try { await withTimeout(share.backend.removeMember(u, n), 10000); toast("外しました"); }
+    catch (_) { toast("外せませんでした。ネットにつながっているか確かめてください"); }
+  });
   $("sendInvite").onclick = async () => {
     const url = joinUrl(h.id);
     try {
@@ -563,7 +587,11 @@ async function initShare() {
     share.uid = await share.backend.init(firebaseConfig, {
       onBooks(books) { share.books = books; share.booksLoaded = true; onSharedChanged(); },
       onHousehold(h, fromCache) {
-        if (h) { share.household = h; onSharedChanged(); return; }
+        if (h) {
+          share.household = h;
+          if (!fromCache && share.touched !== h.id) { share.touched = h.id; share.backend.touchDevice(deviceLabel()); }
+          onSharedChanged(); return;
+        }
         if (!fromCache && homeId()) { setHome(null); toast("わが家の本棚から外れました"); }
       },
       onStatus(s) { share.status = s; if (tab === "share") renderShare(); },

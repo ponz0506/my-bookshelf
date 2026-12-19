@@ -72,7 +72,21 @@ export async function leaveHousehold() {
   if (!hid) return;
   const id = hid;
   stopWatch(); hid = null;
-  await updateDoc(doc(fs, "households", id), { members: arrayRemove(uid), [`names.${uid}`]: deleteField() });
+  await updateDoc(doc(fs, "households", id), { members: arrayRemove(uid), [`names.${uid}`]: deleteField(), [`devices.${uid}`]: deleteField() });
+}
+
+// この端末の種類と、最後に開いた日時を名簿に書く（同じ人が別の端末から入ったときに見分けるため）
+export function touchDevice(label) {
+  if (!hid) return;
+  updateDoc(doc(fs, "households", hid), { [`devices.${uid}`]: { label, seen: serverTimestamp() } }).catch(() => {});
+}
+// ほかのメンバー（使わなくなった端末など）を名簿から外す。登録した本の「誰が登録」表示用に名前は残す
+export async function removeMember(other, name) {
+  if (!hid || other === uid) return;
+  await updateDoc(doc(fs, "households", hid), {
+    members: arrayRemove(other), [`names.${other}`]: deleteField(), [`devices.${other}`]: deleteField(),
+    [`formerNames.${other}`]: name || "",
+  });
 }
 
 // 書き込みは await しない：圏外でも端末内にすぐ反映され、つながったら送られる
