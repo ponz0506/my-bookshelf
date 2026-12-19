@@ -25,7 +25,7 @@ main { max-width: 520px; margin: 0 auto; padding: 4px 16px calc(110px + env(safe
 
 /* 下のメニュー */
 .tabs {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-template-columns: repeat(4, 1fr);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-template-columns: repeat(5, 1fr);
   background: rgba(255,255,255,.97); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
 }
 .tabs button {
@@ -148,6 +148,10 @@ dialog label.check { margin-top: 14px; }
   opacity: 0; transition: .25s; pointer-events: none; max-width: 90vw; text-align: center;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ほしい本リスト */
+.want-note { margin: 10px 2px 0; font-size: 14px; font-weight: 700; color: #c2185b; }
+.wanted-at { color: #c2185b; }
 
 /* 共有タブ */
 .panel { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-top: 12px; }

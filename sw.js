@@ -1,5 +1,5 @@
 // 一度開けば圏外でも動くようにするための仕組み（Service Worker）
-const VERSION = "v8";
+const VERSION = "v9";
 const APP = ["./", "index.html", "style.css", "app.js", "lib.js", "config.js", "firebase-backend.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

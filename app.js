@@ -40,11 +40,27 @@ const homeId = () => share.household && share.household.id;
 const shelfOf = (b) => (b.shelfId && b.shelfId !== "my" ? "home" : "my");
 
 // 2つの本棚をまとめて扱う
-async function allBooks() {
+// ほしい本リストの本も同じ置き場所に list: "want" の印をつけて入れている（持っている本とは別扱い）
+const isWant = (b) => b.list === "want";
+async function allItems() {
   const mine = (await localAll()).map(b => ({ ...b, shelfId: "my" }));
   return homeId() ? [...mine, ...share.books] : mine;
 }
+async function allBooks() { return (await allItems()).filter(b => !isWant(b)); }
+async function allWants() { return (await allItems()).filter(isWant); }
 async function findByIsbn(isbn) { return (await allBooks()).find(b => b.isbn === isbn) || null; }
+async function findWant(isbn) { return (await allWants()).find(b => b.isbn === isbn) || null; }
+// 持っている本として登録する（ほしい本リストに同じ本があれば、リストから外す）
+async function registerOwned(book) {
+  if (book.isbn) for (const w of (await allWants()).filter(w => w.isbn === book.isbn)) await deleteBook(w);
+  await putBook(book);
+}
+// ほしい本 → 持っている本（買ったとき）
+function toOwned(w) {
+  const { list, pending, ...rest } = w;
+  const now = Date.now();
+  return { ...rest, wantedAt: w.createdAt, createdAt: now, updatedAt: now, addedBy: share.uid || w.addedBy };
+}
 async function putBook(b) {
   if (shelfOf(b) === "my") return localPut(b);
   share.backend.putBook(b);
@@ -100,17 +116,18 @@ function coverHtml(b) {
     ? `<img class="cover" src="${esc(b.cover)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=noimg>表紙<br>なし</div>'">`
     : `<div class="noimg">表紙<br>なし</div>`;
 }
-function bookCard(b, actions = "", showScope = true) {
+function bookCard(b, actions = "", showScope = true, extraMeta = "") {
   const sub = [b.publisher, b.pubdate].filter(Boolean).join("・");
   const scope = showScope && homeId() && b.shelfId
     ? `<br><span class="scope ${shelfOf(b) === "my" ? "my" : ""}">${shelfOf(b) === "my" ? "🔒 自分だけ" : "🏠 " + esc(whoAdded(b))}</span>` : "";
   return `<div class="card">${coverHtml(b)}<div class="body">
     <h2>${esc(b.title)}</h2>
-    <div class="meta">${b.author ? esc(b.author) + "<br>" : ""}${sub ? esc(sub) + "<br>" : ""}${b.isbn ? "ISBN " + esc(b.isbn) : "ISBNなし"}${b.memo ? "<br>📝 " + esc(b.memo) : ""}${scope}</div>
+    <div class="meta">${b.author ? esc(b.author) + "<br>" : ""}${sub ? esc(sub) + "<br>" : ""}${b.isbn ? "ISBN " + esc(b.isbn) : "ISBNなし"}${b.memo ? "<br>📝 " + esc(b.memo) : ""}${extraMeta}${scope}</div>
     ${actions ? `<div class="actions">${actions}</div>` : ""}
   </div></div>`;
 }
 async function refreshCount() {
+  if (tab === "want") { $("count").textContent = `ほしい ${(await allWants()).length}冊`; return; }
   const books = await allBooks();
   $("count").textContent = homeId() ? `わが家 ${books.length}冊` : `${books.length}冊`;
 }
@@ -118,6 +135,7 @@ async function refreshCount() {
 function onSharedChanged() {
   refreshCount();
   if (tab === "shelf") renderShelf();
+  if (tab === "want") renderWant();
   if (tab === "share") renderShare();
 }
 
@@ -125,29 +143,34 @@ function onSharedChanged() {
 const hints = {
   check: "本屋で、その本をもう持っているか確かめます（圏外でも使えます）",
   add: "家の本を次々スキャンすると、そのまま本棚に登録されます",
+  want: "気になった本をスキャンすると、ほしい本リストに入ります（圏外でも記録できます）",
 };
-const titles = { check: "持ってる？", add: "本を登録", shelf: "本棚", share: "共有" };
+const titles = { check: "持ってる？", add: "本を登録", want: "ほしい本", shelf: "本棚", share: "共有" };
 function setTab(t) {
   tab = t;
   $("pageTitle").textContent = titles[t];
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
-  const scan = t === "check" || t === "add";
+  const scan = t === "check" || t === "add" || t === "want";
   $("scanArea").classList.toggle("hidden", !scan);
+  $("wantArea").classList.toggle("hidden", t !== "want");
   $("shelfArea").classList.toggle("hidden", t !== "shelf");
   $("shareArea").classList.toggle("hidden", t !== "share");
   if (scan) {
     mode = t;
     $("modeHint").textContent = hints[t];
     $("manualAddOpen").classList.toggle("hidden", t !== "add");
-    $("privateAddRow").classList.toggle("hidden", t !== "add" || !homeId());
+    $("privateAddRow").classList.toggle("hidden", !privateRowVisible());
     resultEl.innerHTML = ""; statusEl.textContent = "";
     renderRecent();
   } else {
     stopCamera();
   }
   if (t === "shelf") renderShelf();
+  if (t === "want") renderWant();
   if (t === "share") renderShare();
+  refreshCount();
 }
+const privateRowVisible = () => (tab === "add" || tab === "want") && !!homeId();
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
 $("privateAdd").checked = localStorage.getItem(PRIVATE_KEY) === "1";
 $("privateAdd").onchange = () => localStorage.setItem(PRIVATE_KEY, $("privateAdd").checked ? "1" : "0");
@@ -158,6 +181,7 @@ async function handleIsbn(isbn) {
   busy = true;
   try {
     if (mode === "check") await checkFlow(isbn);
+    else if (mode === "want") await wantFlow(isbn);
     else await addFlow(isbn);
   } finally {
     busy = false;
@@ -195,35 +219,158 @@ async function checkFlow(isbn) {
     addRecent(owned.title, "have");
     return;
   }
+  const wanted = await findWant(isbn);
+  const wantNote = wanted ? `<p class="want-note">♡ ほしい本リストに入っています（${fmtDay(wanted.createdAt)}）</p>` : "";
   resultEl.innerHTML = `<div class="verdict none"><div class="big">持っていません</div>
-    <div class="small">似た本がないか調べています…</div></div>${sharedNote()}`;
+    <div class="small">似た本がないか調べています…</div></div>${wantNote}${sharedNote()}`;
   const info = navigator.onLine ? await lookupIsbn(isbn) : null;
   if (!info) {
     resultEl.innerHTML = `<div class="verdict none"><div class="big">持っていません</div>
-      <div class="small">${navigator.onLine ? "書籍情報が見つからず、似た本は確かめられませんでした" : "圏外のため、似たタイトルの本は確かめられませんでした"}<br>ISBN ${isbn}</div></div>${sharedNote()}`;
+      <div class="small">${navigator.onLine ? "書籍情報が見つからず、似た本は確かめられませんでした" : "圏外のため、似たタイトルの本は確かめられませんでした"}<br>ISBN ${isbn}</div></div>${wantNote}${sharedNote()}
+      ${wanted ? "" : `<button class="secondary" data-want>♡ ほしい本リストに入れる</button>`}`;
+    bindWantBtn(isbn, null);
     addRecent(`ISBN ${isbn}`, "none");
     return;
   }
   const similar = findSimilar(await allBooks(), info);
-  const addBtn = `<button class="small" data-add>買ったので登録する</button>`;
+  const addBtn = `<button class="small" data-add>買ったので登録する</button>${wanted ? "" : `<button class="small secondary" data-want>♡ ほしい</button>`}`;
   if (similar.length) {
     resultEl.innerHTML = `<div class="verdict similar"><div class="big">⚠ 似た本を持っています</div>
-      <div class="small">この本自体は未登録ですが、同じタイトルの別の版かもしれません</div></div>${sharedNote()}
+      <div class="small">この本自体は未登録ですが、同じタイトルの別の版かもしれません</div></div>${wantNote}${sharedNote()}
       <h3>スキャンした本</h3>${bookCard(info, addBtn, false)}
       <h3>持っている本</h3>${similar.map(b => bookCard(b)).join("")}`;
     addRecent(info.title, "similar");
   } else {
     resultEl.innerHTML = `<div class="verdict none"><div class="big">持っていません</div>
-      <div class="small">似たタイトルの本もありません</div></div>${sharedNote()}${bookCard(info, addBtn, false)}`;
+      <div class="small">似たタイトルの本もありません</div></div>${wantNote}${sharedNote()}${bookCard(info, addBtn, false)}`;
     addRecent(info.title, "none");
   }
+  bindWantBtn(isbn, info);
   resultEl.querySelector("[data-add]").onclick = async (e) => {
     const b = newBook(info);
-    await putBook(b);
+    await registerOwned(b);
+    const w = resultEl.querySelector("[data-want]"); if (w) w.remove();
     e.target.outerHTML = `<span class="meta">✓ ${shelfOf(b) === "my" ? "本棚" : "わが家の本棚"}に登録しました</span>`;
     refreshCount();
   };
 }
+function bindWantBtn(isbn, info) {
+  const btn = resultEl.querySelector("[data-want]");
+  if (!btn) return;
+  btn.onclick = async () => {
+    const w = await saveWant(isbn, info);
+    btn.outerHTML = `<span class="meta">♡ ${shelfOf(w) === "my" && homeId() ? "自分だけの" : ""}ほしい本リストに入れました</span>`;
+  };
+}
+
+// ================= ほしい本リスト =================
+// 書籍情報が取れなかったとき（圏外など）は仮の書名で記録し、あとでつながったときに埋める
+function wantFromInfo(isbn, info) {
+  const base = info || { isbn, title: `ISBN ${isbn}`, cover: `https://ndlsearch.ndl.go.jp/thumbnail/${isbn}.jpg`, source: "" };
+  const w = newBook(base);
+  w.list = "want";
+  if (!info) w.pending = true;
+  return w;
+}
+async function saveWant(isbn, info) {
+  const w = wantFromInfo(isbn, info);
+  await putBook(w);
+  refreshCount();
+  return w;
+}
+async function wantFlow(isbn) {
+  const owned = await findByIsbn(isbn);
+  if (owned) {
+    statusEl.textContent = "";
+    resultEl.innerHTML = `<div class="verdict have"><div class="big">✓ 持ってます</div>
+      <div class="small">${esc(homeId() ? whoAdded(owned) + "・" : "")}${fmtDay(owned.createdAt)} に登録。ほしい本リストには入れませんでした</div>${bookCard(owned)}</div>`;
+    return;
+  }
+  const already = await findWant(isbn);
+  if (already) {
+    statusEl.textContent = `もうほしい本リストに入っています（${fmtDay(already.createdAt)}）`;
+    resultEl.innerHTML = bookCard(already);
+    return;
+  }
+  // まず記録してしまう（店頭で待たせない）。書籍情報はあとから埋める
+  const w = await saveWant(isbn, null);
+  statusEl.textContent = "ほしい本リストに入れました。続けてスキャンできます";
+  const show = (b, extra = "") => {
+    resultEl.innerHTML = `${extra}${bookCard(b, `<button class="small danger" data-undo>取り消す</button>`)}`;
+    resultEl.querySelector("[data-undo]").onclick = async () => {
+      await deleteBook(b);
+      statusEl.textContent = "取り消しました";
+      resultEl.innerHTML = "";
+      refreshCount(); renderWant();
+    };
+  };
+  show(w, navigator.onLine ? `<p class="note">書籍情報を調べています…</p>` : `<p class="note">圏外のため書名はあとで自動で調べます</p>`);
+  renderWant();
+  if (!navigator.onLine) return;
+  const filled = await fillWant(w);
+  // 取り消された・別の本をスキャンした後なら画面はそのまま
+  if (!(await findWant(isbn)) || !resultEl.querySelector("[data-undo]")) return;
+  let extra = "";
+  if (filled) {
+    const similar = findSimilar(await allBooks(), filled);
+    if (similar.length) extra = `<div class="verdict similar"><div class="big">⚠ 似た本を持っています</div>
+      <div class="small">${similar.map(b => esc(b.title)).join("、")}</div></div>`;
+  } else extra = `<p class="note">書籍情報が見つかりませんでした。リストの「編集」で書名を入れられます</p>`;
+  show(filled || w, extra);
+}
+// 仮の書名の本を、書籍情報で埋める
+// 同じ本を同時に2回調べないよう、調べている最中ならその結果を待つ
+const filling = new Map();
+function fillWant(w) {
+  const key = `${shelfOf(w)}:${w.id}`;
+  if (!filling.has(key)) filling.set(key, doFillWant(w).finally(() => filling.delete(key)));
+  return filling.get(key);
+}
+async function doFillWant(w) {
+  if (!navigator.onLine) return null;
+  {
+    const info = await lookupIsbn(w.isbn);
+    if (!info) return null;
+    const cur = (await allWants()).find(x => x.id === w.id && shelfOf(x) === shelfOf(w));
+    if (!cur || !cur.pending) return null; // 消された・編集済み
+    const { pending, ...rest } = cur;
+    const filled = { ...rest, title: info.title, author: info.author, publisher: info.publisher, pubdate: info.pubdate,
+      cover: info.cover || rest.cover, source: info.source, updatedAt: Date.now() };
+    await putBook(filled);
+    if (tab === "want") renderWant();
+    return filled;
+  }
+}
+async function renderWant() {
+  const wants = (await allWants()).sort((a, b) => b.createdAt - a.createdAt);
+  const ul = $("wantList");
+  ul.innerHTML = wants.length ? wants.map(b => {
+    const locked = shelfOf(b) === "home" && !canWriteHome();
+    const when = `<br><span class="wanted-at">♡ ${fmtDay(b.createdAt)} に追加${b.pending ? "・書名はあとで調べます" : ""}</span>`;
+    return `<li>${bookCard(b, locked ? "" :
+      `<button class="small" data-bought="${esc(b.id)}" data-shelf="${shelfOf(b)}">買った（本棚へ）</button>
+       <button class="small secondary" data-edit="${esc(b.id)}" data-shelf="${shelfOf(b)}">編集</button>
+       <button class="small danger" data-del="${esc(b.id)}" data-shelf="${shelfOf(b)}">削除</button>`, true, when)}</li>`;
+  }).join("") : `<li class="empty">まだ何もありません。<br>本屋で気になった本のバーコードをスキャンしてください。</li>`;
+  const pick = (el, key) => wants.find(b => b.id === el.dataset[key] && shelfOf(b) === el.dataset.shelf);
+  ul.querySelectorAll("[data-bought]").forEach(el => el.onclick = async () => {
+    const w = pick(el, "bought");
+    if (await findByIsbn(w.isbn)) { await deleteBook(w); toast("もう本棚にあったので、リストから外しました"); }
+    else { await registerOwned(toOwned(w)); toast(shelfOf(w) === "my" ? "本棚に移しました" : "わが家の本棚に移しました"); }
+    renderWant(); refreshCount();
+  });
+  ul.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => openEdit(pick(el, "edit")));
+  ul.querySelectorAll("[data-del]").forEach(el => el.onclick = async () => {
+    const b = pick(el, "del");
+    if (!confirm(`「${b.title}」をほしい本リストから外しますか？`)) return;
+    await deleteBook(b);
+    toast("外しました");
+    renderWant(); refreshCount();
+  });
+  // 圏外で記録した本の書名を埋める
+  if (navigator.onLine) wants.filter(w => w.pending).forEach(w => fillWant(w));
+}
+window.addEventListener("online", () => { if (tab === "want") renderWant(); });
 
 async function addFlow(isbn) {
   const owned = await findByIsbn(isbn);
@@ -247,7 +394,7 @@ async function addFlow(isbn) {
     return;
   }
   const book = newBook(info);
-  await putBook(book);
+  await registerOwned(book);
   statusEl.textContent = `${shelfOf(book) === "my" ? (homeId() ? "自分だけの本棚" : "本棚") : "わが家の本棚"}に登録しました。続けてスキャンできます`;
   resultEl.innerHTML = bookCard(book, `<button class="small danger" data-undo>取り消す</button>`);
   resultEl.querySelector("[data-undo]").onclick = async () => {
@@ -289,6 +436,7 @@ $("editDialog").addEventListener("close", async () => {
   const targetShelf = canWriteHome() && !f.elements.private.checked ? homeId() : "my";
   if (editing) {
     const updated = { ...editing, title: v.title, author: v.author, publisher: v.publisher, memo: v.memo, updatedAt: Date.now() };
+    delete updated.pending; // 手で直したら、自動で書名を埋めない
     if (canWriteHome() && (targetShelf === "my") !== (shelfOf(editing) === "my")) {
       // 置き場所を変えた：元の本棚から消して、もう一方に入れる
       await deleteBook(editing);
@@ -296,7 +444,7 @@ $("editDialog").addEventListener("close", async () => {
       toast(targetShelf === "my" ? "自分だけの本棚に移しました" : "わが家の本棚に移しました");
     } else toast("保存しました");
     await putBook(updated);
-    renderShelf();
+    if (tab === "want") renderWant(); else renderShelf();
   } else {
     let isbn = "";
     if (v.isbn) {
@@ -305,7 +453,7 @@ $("editDialog").addEventListener("close", async () => {
       else if (await findByIsbn(isbn)) { toast("このISBNの本はもう登録されています"); return; }
     }
     const book = newBook({ ...v, isbn, cover: isbn ? `https://ndlsearch.ndl.go.jp/thumbnail/${isbn}.jpg` : "" }, targetShelf);
-    await putBook(book);
+    await registerOwned(book);
     toast("本棚に登録しました");
     if (tab === "shelf") renderShelf();
     else { statusEl.textContent = "本棚に登録しました"; resultEl.innerHTML = bookCard(book); }
@@ -364,7 +512,7 @@ document.querySelectorAll("[data-scope]").forEach(c => c.onclick = () => {
 
 // ================= 書き出し・取り込み =================
 $("exportBtn").onclick = async () => {
-  const books = await allBooks();
+  const books = await allItems(); // ほしい本リストも一緒に書き出す
   const data = { app: "my-bookshelf", version: 1, exportedAt: new Date().toISOString(), books };
   const d = new Date();
   const name = `my本棚_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.json`;
@@ -395,7 +543,7 @@ $("importFile").onchange = async (e) => {
     // 取り込み先は、いま登録に使っている本棚（わが家 or 自分だけ）
     const target = defaultShelfId();
     const incoming = data.books.filter(b => b && b.id && b.title).map(b => ({ ...b, shelfId: target }));
-    const current = (await allBooks()).filter(b => (target === "my") === (shelfOf(b) === "my"));
+    const current = (await allItems()).filter(b => (target === "my") === (shelfOf(b) === "my"));
     const { books, added, updated } = mergeBooks(current, incoming);
     const where = target === "my" ? (homeId() ? "自分だけの本棚" : "本棚") : "わが家の本棚";
     if (!confirm(`${where}に、${added}冊を追加・${updated}冊を更新します。よろしいですか？`)) return;
@@ -482,7 +630,7 @@ function renderShare() {
       <h2>🏠 わが家の本棚</h2>
       <p class="note">メンバー</p><ul class="members">${names}</ul>
       <p class="sync ${cls}">${text}</p>
-      <p class="note">わが家の本：${share.books.length}冊</p>
+      <p class="note">わが家の本：${share.books.filter(b => !isWant(b)).length}冊</p>
     </div>
     <div class="panel">
       <h2>同居人を招待する</h2>
@@ -567,7 +715,7 @@ function setHome(id) {
   }
   share.books = []; share.booksLoaded = false; share.status = "";
   if (share.backend) share.backend.watch(id);
-  $("privateAddRow").classList.toggle("hidden", tab !== "add" || !id);
+  $("privateAddRow").classList.toggle("hidden", !privateRowVisible());
   onSharedChanged();
 }
 
@@ -602,7 +750,7 @@ async function initShare() {
     share.loadFailed = true;
   }
   if (tab === "share") renderShare();
-  $("privateAddRow").classList.toggle("hidden", tab !== "add" || !homeId());
+  $("privateAddRow").classList.toggle("hidden", !privateRowVisible());
   refreshCount();
 }
 
