@@ -129,6 +129,12 @@ function wanterOf(b) {
   if (shelfOf(b) === "my" || b.addedBy === share.uid || b.addedBy === "me") return "me";
   return b.addedBy || "?";
 }
+// 絞り込みは呼び名でまとめる（機種変更などで入り直した同じ人を1人として扱う）。自分と同じ呼び名なら自分
+function personKey(u) {
+  if (u === "me") return "me";
+  const n = personName(u), mine = personName("me").replace(/（自分）$/, "");
+  return n === mine ? "me" : n === "同居人" ? `u:${u}` : `n:${n}`;
+}
 function personName(u) {
   if (u === "me") { const n = (share.household && share.household.names || {})[share.uid] || localStorage.getItem(NAME_KEY); return n && n !== "自分" ? `${n}（自分）` : "自分"; }
   const h = share.household || {};
@@ -194,7 +200,8 @@ function setTab(t) {
   if (t === "share") renderShare();
   refreshCount();
 }
-const privateRowVisible = () => (tab === "add" || tab === "want") && !!homeId();
+// ほしい本は「誰がほしいか」を共有するのが目的なので、自分だけにはしない
+const privateRowVisible = () => tab === "add" && !!homeId();
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
 $("privateAdd").checked = localStorage.getItem(PRIVATE_KEY) === "1";
 $("privateAdd").onchange = () => localStorage.setItem(PRIVATE_KEY, $("privateAdd").checked ? "1" : "0");
@@ -244,7 +251,7 @@ async function checkFlow(isbn) {
     return;
   }
   const wanted = await findWant(isbn);
-  const wantWhoText = wanted && homeId() ? (wanterOf(wanted) === "me" ? "自分が" : `${personName(wanterOf(wanted))}さんが`) : "";
+  const wantWhoText = wanted && homeId() ? (personKey(wanterOf(wanted)) === "me" ? "自分が" : `${personName(wanterOf(wanted))}さんが`) : "";
   const wantNote = wanted ? `<p class="want-note">♡ ${esc(wantWhoText)}ほしい本リストに入れています（${fmtDay(wanted.createdAt)}）</p>` : "";
   resultEl.innerHTML = `<div class="verdict none"><div class="big">持っていません</div>
     <div class="small">似た本がないか調べています…</div></div>${wantNote}${sharedNote()}`;
@@ -292,7 +299,7 @@ function bindWantBtn(isbn, info) {
 // 書籍情報が取れなかったとき（圏外など）は仮の書名で記録し、あとでつながったときに埋める
 function wantFromInfo(isbn, info) {
   const base = info || { isbn, title: `ISBN ${isbn}`, cover: `https://ndlsearch.ndl.go.jp/thumbnail/${isbn}.jpg`, source: "" };
-  const w = newBook(base);
+  const w = newBook(base, canWriteHome() ? homeId() : "my"); // つながっていないときだけ、端末内に置く
   w.list = "want";
   if (!info) w.pending = true;
   return w;
@@ -370,22 +377,24 @@ async function renderWant() {
   const all = await allWants();
   $("wantHead").textContent = `ほしい本リスト（${all.length}冊）`;
   // 人ごとの絞り込み：自分 → ほかのメンバー → （抜けた人など）リストにいる人
-  const people = ["me", ...((share.household && share.household.members) || []).filter(u => u !== share.uid)];
-  for (const b of all) if (!people.includes(wanterOf(b))) people.push(wanterOf(b));
+  const people = new Map([["me", personName("me")]]); // 絞り込みの鍵 → 表示名
+  const add = (u) => { const k = personKey(u); if (!people.has(k)) people.set(k, personName(u)); };
+  ((share.household && share.household.members) || []).filter(u => u !== share.uid).forEach(add);
+  all.forEach(b => add(wanterOf(b)));
   const multi = !!homeId();
-  if (!people.includes(wantWho) && wantWho !== "all") wantWho = "all";
-  const cnt = (u) => all.filter(b => wanterOf(b) === u).length;
+  if (!people.has(wantWho) && wantWho !== "all") wantWho = "all";
+  const cnt = (k) => all.filter(b => personKey(wanterOf(b)) === k).length;
   $("wantPeople").classList.toggle("hidden", !multi);
-  $("wantPeople").innerHTML = [["all", "みんな", all.length], ...people.map(u => [u, personName(u), cnt(u)])].map(([u, n, c]) =>
+  $("wantPeople").innerHTML = [["all", "みんな", all.length], ...[...people].map(([k, n]) => [k, n, cnt(k)])].map(([u, n, c]) =>
     `<button data-who="${esc(u)}" class="${u === wantWho ? "active" : ""}">${esc(n)}<span class="n">${c}</span></button>`).join("");
   $("wantPeople").querySelectorAll("[data-who]").forEach(el => el.onclick = () => { wantWho = el.dataset.who; renderWant(); });
-  const mine = wantWho === "all" ? all : all.filter(b => wanterOf(b) === wantWho);
+  const mine = wantWho === "all" ? all : all.filter(b => personKey(wanterOf(b)) === wantWho);
   const wants = filterSort(mine, $("wantSearch").value, "all", $("wantSort").value);
   const ul = $("wantList");
   ul.innerHTML = !all.length ? `<li class="empty">まだ何もありません。<br>本屋で気になった本のバーコードをスキャンしてください。</li>`
     : !wants.length ? `<li class="empty">当てはまる本はありません</li>` : wants.map(b => {
     const locked = shelfOf(b) === "home" && !canWriteHome();
-    const who = multi ? `<br><span class="wanter">♡ ${esc(wanterOf(b) === "me" ? "自分" : personName(wanterOf(b)) + "さん")}がほしい${shelfOf(b) === "my" ? "・🔒 自分だけ" : ""}</span>` : "";
+    const who = multi ? `<br><span class="wanter">♡ ${esc(personKey(wanterOf(b)) === "me" ? "自分" : personName(wanterOf(b)) + "さん")}がほしい</span>` : "";
     const when = `<br><span class="wanted-at">${fmtDay(b.createdAt)} に追加${b.pending ? "・書名はあとで調べます" : ""}</span>${who}`;
     return `<li>${bookCard(b, locked ? "" :
       `<button class="small" data-bought="${esc(b.id)}" data-shelf="${shelfOf(b)}">買った（本棚へ）</button>
@@ -691,7 +700,7 @@ function renderShare() {
   };
   $("leaveHome").onclick = async () => {
     if (!confirm("わが家の本棚から抜けますか？\nこのスマホでは、わが家の本が表示されなくなります。")) return;
-    try { await withTimeout(share.backend.leaveHousehold(), 10000); } catch (_) {}
+    try { await withTimeout(share.backend.leaveHousehold((h.names || {})[share.uid] || localStorage.getItem(NAME_KEY) || ""), 10000); } catch (_) {}
     setHome(null);
     toast("抜けました");
   };
@@ -852,10 +861,10 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && str
 
 // ================= 試作版：同居人がいる状態を見本データで再現 =================
 share.uid = "me-demo";
-share.household = { id: "demo", members: ["me-demo", "partner-demo"], names: { "me-demo": localStorage.getItem("myName") || "自分", "partner-demo": "同居人（見本）" } };
+share.household = { id: "demo", members: ["me-demo", "partner-demo"], formerNames: { "old-partner": "同居人（見本）" }, names: { "me-demo": localStorage.getItem("myName") || "自分", "partner-demo": "同居人（見本）" } };
 const sample = (isbn, title, author, publisher, daysAgo) => ({ id: isbn, isbn, title, author, publisher, pubdate: "", cover: `https://ndlsearch.ndl.go.jp/thumbnail/${isbn}.jpg`,
   source: "見本", memo: "", shelfId: "demo", addedBy: "partner-demo", list: "want", createdAt: Date.now() - daysAgo * 864e5, updatedAt: 0 });
-share.books = [sample("9784167158057", "火花", "又吉直樹", "文藝春秋", 3), sample("9784087603255", "人間失格", "太宰治", "集英社", 10), sample("9784003101018", "坊っちゃん", "夏目漱石", "岩波書店", 1)];
+share.books = [sample("9784167158057", "火花", "又吉直樹", "文藝春秋", 3), sample("9784087603255", "人間失格", "太宰治", "集英社", 10), { ...sample("9784003101018", "坊っちゃん", "夏目漱石", "岩波書店", 1), addedBy: "old-partner" }];
 share.booksLoaded = true;
 
 // ================= 起動 =================
