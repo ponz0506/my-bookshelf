@@ -111,7 +111,7 @@ function bookCard(b, actions = "", showScope = true) {
 }
 async function refreshCount() {
   const books = await allBooks();
-  $("count").textContent = `${books.length}冊`;
+  $("count").textContent = homeId() ? `わが家 ${books.length}冊` : `${books.length}冊`;
 }
 // 共有の本棚が更新されたとき、表示中の画面を描き直す
 function onSharedChanged() {
@@ -125,8 +125,10 @@ const hints = {
   check: "本屋で、その本をもう持っているか確かめます（圏外でも使えます）",
   add: "家の本を次々スキャンすると、そのまま本棚に登録されます",
 };
+const titles = { check: "持ってる？", add: "本を登録", shelf: "本棚", share: "共有" };
 function setTab(t) {
   tab = t;
+  $("pageTitle").textContent = titles[t];
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
   const scan = t === "check" || t === "add";
   $("scanArea").classList.toggle("hidden", !scan);
@@ -138,6 +140,7 @@ function setTab(t) {
     $("manualAddOpen").classList.toggle("hidden", t !== "add");
     $("privateAddRow").classList.toggle("hidden", t !== "add" || !homeId());
     resultEl.innerHTML = ""; statusEl.textContent = "";
+    renderRecent();
   } else {
     stopCamera();
   }
@@ -160,6 +163,21 @@ async function handleIsbn(isbn) {
     refreshCount();
   }
 }
+// さっき調べた本（この画面を開いている間だけ覚えておく）
+const recent = [];
+const recentLabel = { have: "持ってます", similar: "似た本あり", none: "持っていない" };
+function addRecent(title, kind) {
+  recent.unshift({ title, kind });
+  recent.splice(5);
+  renderRecent();
+}
+function renderRecent() {
+  const show = mode === "check" && recent.length > 1;
+  $("recentArea").classList.toggle("hidden", !show);
+  if (!show) return;
+  $("recentList").innerHTML = recent.slice(1).map(r =>
+    `<li><span class="dot ${r.kind}"></span><span class="rt">${esc(r.title)}</span><span class="rl ${r.kind}">${recentLabel[r.kind]}</span></li>`).join("");
+}
 // 共有の本棚がまだ読めていないときの注意書き
 function sharedNote() {
   return homeId() && !share.booksLoaded
@@ -172,7 +190,8 @@ async function checkFlow(isbn) {
     statusEl.textContent = "";
     const by = homeId() ? `${whoAdded(owned)}・` : "";
     resultEl.innerHTML = `<div class="verdict have"><div class="big">✓ 持ってます</div>
-      <div class="small">${esc(by)}${fmtDay(owned.createdAt)} に登録</div></div>${bookCard(owned)}`;
+      <div class="small">${esc(by)}${fmtDay(owned.createdAt)} に登録</div>${bookCard(owned)}</div>`;
+    addRecent(owned.title, "have");
     return;
   }
   resultEl.innerHTML = `<div class="verdict none"><div class="big">持っていません</div>
@@ -181,6 +200,7 @@ async function checkFlow(isbn) {
   if (!info) {
     resultEl.innerHTML = `<div class="verdict none"><div class="big">持っていません</div>
       <div class="small">${navigator.onLine ? "書籍情報が見つからず、似た本は確かめられませんでした" : "圏外のため、似たタイトルの本は確かめられませんでした"}<br>ISBN ${isbn}</div></div>${sharedNote()}`;
+    addRecent(`ISBN ${isbn}`, "none");
     return;
   }
   const similar = findSimilar(await allBooks(), info);
@@ -190,9 +210,11 @@ async function checkFlow(isbn) {
       <div class="small">この本自体は未登録ですが、同じタイトルの別の版かもしれません</div></div>${sharedNote()}
       <h3>スキャンした本</h3>${bookCard(info, addBtn, false)}
       <h3>持っている本</h3>${similar.map(b => bookCard(b)).join("")}`;
+    addRecent(info.title, "similar");
   } else {
     resultEl.innerHTML = `<div class="verdict none"><div class="big">持っていません</div>
       <div class="small">似たタイトルの本もありません</div></div>${sharedNote()}${bookCard(info, addBtn, false)}`;
+    addRecent(info.title, "none");
   }
   resultEl.querySelector("[data-add]").onclick = async (e) => {
     const b = newBook(info);
@@ -615,6 +637,7 @@ function stopCamera() {
   $("stopBtn").classList.add("hidden");
 }
 $("startBtn").onclick = startCamera;
+$("viewer").onclick = () => { if (!stream) startCamera(); };
 $("stopBtn").onclick = () => { stopCamera(); statusEl.textContent = ""; };
 document.addEventListener("visibilitychange", () => { if (document.hidden && stream) stopCamera(); });
 
