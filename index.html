@@ -5,326 +5,86 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2f4a3a">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>my本棚 スキャンテスト</title>
-<style>
-  :root {
-    --bg: #f6f3ec; --card: #fff; --ink: #2a2a28; --sub: #77736a;
-    --accent: #2f4a3a; --ok: #2e7d4f; --warn: #b5651d; --line: #e3ded2;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
-    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
-  }
-  header { background: var(--accent); color: #fff; padding: 14px 16px; }
-  header h1 { margin: 0; font-size: 18px; }
-  header p { margin: 4px 0 0; font-size: 12px; opacity: .8; }
-  main { max-width: 520px; margin: 0 auto; padding: 14px; }
-  .viewer {
-    position: relative; background: #111; border-radius: 12px; overflow: hidden;
-    aspect-ratio: 4 / 3; display: none;
-  }
-  .viewer.on { display: block; }
-  video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .guide {
-    position: absolute; left: 10%; right: 10%; top: 35%; bottom: 35%;
-    border: 2px solid rgba(255,255,255,.85); border-radius: 8px;
-    box-shadow: 0 0 0 999px rgba(0,0,0,.35);
-  }
-  .guide::after {
-    content: "上の段（978…）のバーコードを枠に"; position: absolute; top: -26px; left: 0; right: 0;
-    text-align: center; color: #fff; font-size: 12px;
-  }
-  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
-  .flash.go { opacity: .7; transition: none; }
-  button {
-    font: inherit; border: 0; border-radius: 10px; padding: 14px; width: 100%;
-    background: var(--accent); color: #fff; font-weight: 600; font-size: 16px; margin-top: 10px;
-  }
-  button.secondary { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
-  .manual { display: flex; gap: 8px; margin-top: 10px; }
-  .manual input {
-    flex: 1; font-size: 16px; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
-  }
-  .manual button { width: auto; margin: 0; padding: 12px 16px; }
-  .status { font-size: 13px; color: var(--sub); margin: 10px 2px; min-height: 1.2em; }
-  .card {
-    background: var(--card); border-radius: 12px; padding: 14px; margin-top: 12px;
-    display: flex; gap: 12px; border: 1px solid var(--line);
-  }
-  .card img { width: 72px; height: 104px; object-fit: cover; border-radius: 4px; background: #eee; flex: none; }
-  .card .noimg {
-    width: 72px; height: 104px; border-radius: 4px; background: #ece8dd; flex: none;
-    display: flex; align-items: center; justify-content: center; color: var(--sub); font-size: 11px;
-  }
-  .card h2 { font-size: 16px; margin: 0 0 6px; line-height: 1.35; }
-  .card .meta { font-size: 13px; color: var(--sub); line-height: 1.6; }
-  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: #e9efe9; color: var(--ok); margin-top: 4px; }
-  .tag.miss { background: #f6ebe0; color: var(--warn); }
-  h3 { font-size: 13px; color: var(--sub); margin: 22px 2px 4px; font-weight: 600; }
-  ul.log { list-style: none; padding: 0; margin: 0; font-size: 13px; }
-  ul.log li { padding: 8px 2px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; }
-  ul.log li span:last-child { color: var(--sub); white-space: nowrap; }
-  .note { font-size: 12px; color: var(--sub); line-height: 1.6; margin-top: 18px; }
-</style>
+<meta name="apple-mobile-web-app-title" content="my本棚">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>my本棚</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>my本棚 スキャンテスト</h1>
-  <p>バーコードを読んで、書籍情報が出るかを確かめるページです（まだ保存はしません）</p>
+  <h1>my本棚</h1>
+  <span id="count" class="count"></span>
 </header>
+
+<nav class="tabs">
+  <button data-tab="check" class="active">🔍 持ってる？</button>
+  <button data-tab="add">＋ 登録</button>
+  <button data-tab="shelf">📚 本棚</button>
+</nav>
+
 <main>
-  <div class="viewer" id="viewer">
-    <video id="video" playsinline muted></video>
-    <div class="guide"></div>
-    <div class="flash" id="flash"></div>
-  </div>
-  <button id="startBtn">カメラでスキャン</button>
-  <button id="stopBtn" class="secondary" style="display:none">カメラを止める</button>
+  <!-- スキャン（チェック・登録で共用） -->
+  <section id="scanArea">
+    <p class="mode-hint" id="modeHint"></p>
+    <div class="viewer" id="viewer">
+      <video id="video" playsinline muted></video>
+      <div class="guide"></div>
+      <div class="flash" id="flash"></div>
+    </div>
+    <button id="startBtn">カメラでスキャン</button>
+    <button id="stopBtn" class="secondary hidden">カメラを止める</button>
+    <div class="manual">
+      <input id="isbnInput" inputmode="numeric" placeholder="ISBNを手入力（10桁か13桁）" autocomplete="off">
+      <button id="lookupBtn">調べる</button>
+    </div>
+    <div class="status" id="status"></div>
+    <div id="result"></div>
+    <button id="manualAddOpen" class="link hidden-check">バーコードがない本を手入力で登録</button>
+  </section>
 
-  <div class="manual">
-    <input id="isbnInput" inputmode="numeric" placeholder="ISBNを手入力（10桁か13桁）" autocomplete="off">
-    <button id="lookupBtn">調べる</button>
-  </div>
+  <!-- 本棚 -->
+  <section id="shelfArea" class="hidden">
+    <input id="search" class="search" type="search" placeholder="タイトル・著者で検索">
+    <div class="sortrow">
+      <select id="sort">
+        <option value="new">登録が新しい順</option>
+        <option value="title">タイトル順</option>
+        <option value="author">著者順</option>
+      </select>
+    </div>
+    <ul id="list" class="list"></ul>
 
-  <div class="status" id="status"></div>
-  <div id="result"></div>
-
-  <h3>このページで読んだ本</h3>
-  <ul class="log" id="log"><li><span>まだありません</span><span></span></li></ul>
-
-  <p class="note">
-    書籍情報は openBD → Google Books → 国立国会図書館サーチ の順に調べます。<br>
-    読み取り方式：<span id="engine">未開始</span>
-  </p>
+    <h3>バックアップ</h3>
+    <p class="note">機種変更やブラウザのデータ削除に備えて、ときどき書き出しておいてください。書き出したファイルは同居人のスマホに取り込むこともできます。</p>
+    <div class="row">
+      <button id="exportBtn" class="secondary">書き出す</button>
+      <button id="importBtn" class="secondary">取り込む</button>
+    </div>
+    <input id="importFile" type="file" accept="application/json,.json" class="hidden">
+    <p class="note" id="lastBackup"></p>
+  </section>
 </main>
 
-<script type="module">
-// ---------- ISBN の扱い ----------
-function isValidIsbn13(s) {
-  if (!/^97[89]\d{10}$/.test(s)) return false;
-  let sum = 0;
-  for (let i = 0; i < 12; i++) sum += Number(s[i]) * (i % 2 ? 3 : 1);
-  return (10 - (sum % 10)) % 10 === Number(s[12]);
-}
-function isbn10to13(s) {
-  const core = "978" + s.slice(0, 9);
-  let sum = 0;
-  for (let i = 0; i < 12; i++) sum += Number(core[i]) * (i % 2 ? 3 : 1);
-  return core + ((10 - (sum % 10)) % 10);
-}
-function normalizeIsbn(raw) {
-  const s = String(raw).replace(/[^0-9Xx]/g, "").toUpperCase();
-  if (s.length === 13 && isValidIsbn13(s)) return s;
-  if (s.length === 10 && /^\d{9}[\dX]$/.test(s)) return isbn10to13(s);
-  return null;
-}
+<!-- 手入力・編集フォーム -->
+<dialog id="editDialog">
+  <form method="dialog" id="editForm">
+    <h2 id="editTitle">手入力で登録</h2>
+    <label>タイトル<input name="title" required></label>
+    <label>著者<input name="author"></label>
+    <label>出版社<input name="publisher"></label>
+    <label>ISBN（任意）<input name="isbn" inputmode="numeric"></label>
+    <label>メモ<input name="memo" placeholder="例：文庫版・リビングの棚"></label>
+    <div class="row">
+      <button value="cancel" class="secondary" formnovalidate>やめる</button>
+      <button value="save" id="editSave">保存</button>
+    </div>
+  </form>
+</dialog>
 
-// ---------- 書籍情報の取得（順に試す） ----------
-async function fetchJson(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(r.status);
-  return r.json();
-}
-const sources = [
-  {
-    name: "openBD",
-    async get(isbn) {
-      const d = await fetchJson(`https://api.openbd.jp/v1/get?isbn=${isbn}`);
-      const s = d && d[0] && d[0].summary;
-      if (!s || !s.title) return null;
-      return {
-        title: s.title + (s.volume ? ` ${s.volume}` : ""),
-        author: cleanAuthor(s.author), publisher: s.publisher,
-        pubdate: formatDate(s.pubdate), cover: s.cover || null,
-      };
-    },
-  },
-  {
-    name: "Google Books",
-    async get(isbn) {
-      const d = await fetchJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
-      const v = d.items && d.items[0] && d.items[0].volumeInfo;
-      if (!v) return null;
-      const img = v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail);
-      return {
-        title: v.title + (v.subtitle ? ` ${v.subtitle}` : ""),
-        author: (v.authors || []).join("、"), publisher: v.publisher || "",
-        pubdate: v.publishedDate || "", cover: img ? img.replace("http://", "https://") : null,
-      };
-    },
-  },
-  {
-    name: "国立国会図書館サーチ",
-    async get(isbn) {
-      const r = await fetch(`https://ndlsearch.ndl.go.jp/api/opensearch?isbn=${isbn}`);
-      if (!r.ok) return null;
-      const xml = new DOMParser().parseFromString(await r.text(), "application/xml");
-      const item = xml.querySelector("item");
-      if (!item) return null;
-      const pick = (tag) => {
-        const el = item.getElementsByTagName(tag)[0];
-        return el ? el.textContent.trim() : "";
-      };
-      return {
-        title: pick("dc:title") || pick("title"), author: cleanAuthor(pick("dc:creator") || pick("author")),
-        publisher: pick("dc:publisher"), pubdate: pick("dcterms:issued"), cover: null,
-      };
-    },
-  },
-];
-function cleanAuthor(a) {
-  if (!a) return "";
-  // openBD の「夏目,漱石,1867-1916」のような形を「夏目漱石」に
-  return a.split(/\s+/).map(p => p.replace(/,?\d{4}-(\d{4})?/g, "").replace(/,/g, "")).join("、");
-}
-function formatDate(d) {
-  if (!d) return "";
-  const m = String(d).match(/^(\d{4})-?(\d{2})?/);
-  return m ? (m[2] ? `${m[1]}年${Number(m[2])}月` : `${m[1]}年`) : d;
-}
-async function lookup(isbn) {
-  const tried = [];
-  for (const src of sources) {
-    try {
-      const book = await src.get(isbn);
-      if (book && book.title) {
-        if (!book.cover) book.cover = `https://ndlsearch.ndl.go.jp/thumbnail/${isbn}.jpg`;
-        return { book, source: src.name, tried };
-      }
-      tried.push(`${src.name}: 該当なし`);
-    } catch (e) {
-      tried.push(`${src.name}: 取得失敗`);
-    }
-  }
-  return { book: null, source: null, tried };
-}
+<div id="toast" class="toast"></div>
 
-// ---------- 画面 ----------
-const $ = (id) => document.getElementById(id);
-const statusEl = $("status"), resultEl = $("result"), logEl = $("log");
-const history = [];
-let busy = false;
-
-function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
-
-async function handleIsbn(isbn, how) {
-  if (busy) return;
-  busy = true;
-  const t0 = performance.now();
-  statusEl.textContent = `ISBN ${isbn} を調べています…`;
-  const { book, source, tried } = await lookup(isbn);
-  const ms = Math.round(performance.now() - t0);
-  if (book) {
-    statusEl.textContent = `${how}・検索 ${ms}ms`;
-    resultEl.innerHTML = `
-      <div class="card">
-        <img src="${esc(book.cover)}" alt="" onerror="this.outerHTML='<div class=noimg>表紙なし</div>'">
-        <div>
-          <h2>${esc(book.title)}</h2>
-          <div class="meta">
-            ${book.author ? esc(book.author) + "<br>" : ""}
-            ${esc([book.publisher, book.pubdate].filter(Boolean).join("・"))}<br>
-            ISBN ${isbn}<br>
-            <span class="tag">${esc(source)}で見つかりました</span>
-          </div>
-        </div>
-      </div>`;
-  } else {
-    statusEl.textContent = `${how}・検索 ${ms}ms`;
-    resultEl.innerHTML = `
-      <div class="card">
-        <div class="noimg">？</div>
-        <div>
-          <h2>書籍情報が見つかりませんでした</h2>
-          <div class="meta">ISBN ${isbn}<br>${tried.map(esc).join("<br>")}<br>
-          <span class="tag miss">本番版では手入力で登録できるようにします</span></div>
-        </div>
-      </div>`;
-  }
-  history.unshift({ isbn, title: book ? book.title : "（見つからず）", how });
-  logEl.innerHTML = history.map(h => `<li><span>${esc(h.title)}</span><span>${h.how === "スキャン" ? "📷" : "⌨️"}</span></li>`).join("");
-  busy = false;
-}
-
-$("lookupBtn").onclick = () => {
-  const isbn = normalizeIsbn($("isbnInput").value);
-  if (!isbn) { statusEl.textContent = "ISBNの形が正しくありません（978か979で始まる13桁、または10桁）"; return; }
-  handleIsbn(isbn, "手入力");
-};
-$("isbnInput").addEventListener("keydown", e => { if (e.key === "Enter") $("lookupBtn").click(); });
-
-// ---------- カメラとバーコード読み取り ----------
-let detector = null, stream = null, timer = null, lastCode = "", lastAt = 0;
-
-async function getDetector() {
-  if (detector) return detector;
-  if ("BarcodeDetector" in window) {
-    try {
-      const fmts = await window.BarcodeDetector.getSupportedFormats();
-      if (fmts.includes("ean_13")) {
-        $("engine").textContent = "端末標準の読み取り機能";
-        return (detector = new window.BarcodeDetector({ formats: ["ean_13"] }));
-      }
-    } catch (_) {}
-  }
-  // iPhone など標準機能がない端末用（ZXing を WebAssembly で動かすライブラリ）
-  const mod = await import("https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/es/ponyfill.js");
-  $("engine").textContent = "読み取りライブラリ（ZXing）";
-  return (detector = new mod.BarcodeDetector({ formats: ["ean_13"] }));
-}
-
-async function startCamera() {
-  statusEl.textContent = "カメラを準備しています…";
-  try {
-    const det = await getDetector();
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false,
-    });
-    const video = $("video");
-    video.srcObject = stream;
-    await video.play();
-    $("viewer").classList.add("on");
-    $("startBtn").style.display = "none";
-    $("stopBtn").style.display = "block";
-    statusEl.textContent = "バーコードを枠に合わせてください";
-    timer = setInterval(async () => {
-      if (busy || video.readyState < 2) return;
-      try {
-        const codes = await det.detect(video);
-        for (const c of codes) {
-          const isbn = normalizeIsbn(c.rawValue);
-          if (!isbn) continue; // 下の段（192…の価格コード）は無視
-          const now = Date.now();
-          if (isbn === lastCode && now - lastAt < 4000) return; // 同じ本の連続読み取りを防ぐ
-          lastCode = isbn; lastAt = now;
-          const f = $("flash"); f.classList.add("go"); setTimeout(() => f.classList.remove("go"), 30);
-          if (navigator.vibrate) navigator.vibrate(80);
-          handleIsbn(isbn, "スキャン");
-          return;
-        }
-      } catch (_) {}
-    }, 200);
-  } catch (e) {
-    statusEl.textContent = e && e.name === "NotAllowedError"
-      ? "カメラの使用が許可されませんでした。ブラウザの設定でカメラを許可してください。"
-      : `カメラを起動できませんでした（${e && (e.name || e.message)}）。https のページで開いているか確認してください。`;
-  }
-}
-function stopCamera() {
-  clearInterval(timer); timer = null;
-  if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = null;
-  $("viewer").classList.remove("on");
-  $("startBtn").style.display = "block";
-  $("stopBtn").style.display = "none";
-  statusEl.textContent = "";
-}
-$("startBtn").onclick = startCamera;
-$("stopBtn").onclick = stopCamera;
-document.addEventListener("visibilitychange", () => { if (document.hidden && stream) stopCamera(); });
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
