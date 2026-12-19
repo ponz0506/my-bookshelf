@@ -157,11 +157,18 @@ dialog label.check { margin-top: 14px; }
 #wantArea .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
 #wantArea .tools .search { flex: 1; min-width: 0; }
 #wantArea .tools .sortrow { margin: 0; }
-#wantArea .tools .chips { flex-basis: 100%; margin-top: 0; }
+#wantArea .tools .people { flex-basis: 100%; }
+/* 誰がほしいか（人ごとの絞り込み） */
+.people { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
+.people::-webkit-scrollbar { display: none; }
+.people button { width: auto; flex: none; margin: 0; padding: 7px 14px; font-size: 13px; border-radius: 99px; background: var(--soft); color: var(--ink); font-weight: 500; }
+.people button.active { background: var(--ink); color: #fff; font-weight: 700; }
+.people button .n { opacity: .6; margin-left: 4px; font-weight: 500; }
+.wanter { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 99px; background: #fce8f0; color: #c2185b; margin-top: 3px; font-weight: 700; }
 #wantSort { padding: 12px 10px; font-size: 14px; }
 /* ほしい本リスト */
 .want-note { margin: 10px 2px 0; font-size: 14px; font-weight: 700; color: #c2185b; }
-.wanted-at { color: #c2185b; }
+.wanted-at { color: var(--sub); }
 
 /* 共有タブ */
 .panel { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-top: 12px; }

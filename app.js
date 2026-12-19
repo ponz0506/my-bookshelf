@@ -96,7 +96,7 @@ function newBook(info, shelfId = defaultShelfId()) {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const statusEl = $("status"), resultEl = $("result");
-let tab = "check", mode = "check", busy = false, scopeFilter = "all", wantScope = "all";
+let tab = "check", mode = "check", busy = false, scopeFilter = "all", wantWho = "all";
 // 一覧の絞り込み・並べ替え（本棚とほしい本リストで共用）
 function filterSort(items, q, scope, sort) {
   q = q.trim().normalize("NFKC").toLowerCase();
@@ -123,6 +123,16 @@ function whoAdded(b) {
   const h = share.household || {};
   const n = (h.names && h.names[b.addedBy]) || (h.formerNames && h.formerNames[b.addedBy]);
   return n ? `${n}さんが登録` : "同居人が登録";
+}
+// ほしい本を「誰がほしいか」：登録した人。自分だけの本棚に入れた本は必ず自分
+function wanterOf(b) {
+  if (shelfOf(b) === "my" || b.addedBy === share.uid || b.addedBy === "me") return "me";
+  return b.addedBy || "?";
+}
+function personName(u) {
+  if (u === "me") { const n = (share.household && share.household.names || {})[share.uid] || localStorage.getItem(NAME_KEY); return n ? `${n}（自分）` : "自分"; }
+  const h = share.household || {};
+  return (h.names && h.names[u]) || (h.formerNames && h.formerNames[u]) || "同居人";
 }
 function coverHtml(b) {
   return b.cover
@@ -234,7 +244,8 @@ async function checkFlow(isbn) {
     return;
   }
   const wanted = await findWant(isbn);
-  const wantNote = wanted ? `<p class="want-note">♡ ほしい本リストに入っています（${fmtDay(wanted.createdAt)}）</p>` : "";
+  const wantWhoText = wanted && homeId() ? (wanterOf(wanted) === "me" ? "自分が" : `${personName(wanterOf(wanted))}さんが`) : "";
+  const wantNote = wanted ? `<p class="want-note">♡ ${esc(wantWhoText)}ほしい本リストに入れています（${fmtDay(wanted.createdAt)}）</p>` : "";
   resultEl.innerHTML = `<div class="verdict none"><div class="big">持っていません</div>
     <div class="small">似た本がないか調べています…</div></div>${wantNote}${sharedNote()}`;
   const info = navigator.onLine ? await lookupIsbn(isbn) : null;
@@ -357,18 +368,29 @@ async function doFillWant(w) {
 }
 async function renderWant() {
   const all = await allWants();
-  $("wantScopeChips").classList.toggle("hidden", !homeId());
   $("wantHead").textContent = `ほしい本リスト（${all.length}冊）`;
-  const wants = filterSort(all, $("wantSearch").value, wantScope, $("wantSort").value);
+  // 人ごとの絞り込み：自分 → ほかのメンバー → （抜けた人など）リストにいる人
+  const people = ["me", ...((share.household && share.household.members) || []).filter(u => u !== share.uid)];
+  for (const b of all) if (!people.includes(wanterOf(b))) people.push(wanterOf(b));
+  const multi = !!homeId();
+  if (!people.includes(wantWho) && wantWho !== "all") wantWho = "all";
+  const cnt = (u) => all.filter(b => wanterOf(b) === u).length;
+  $("wantPeople").classList.toggle("hidden", !multi);
+  $("wantPeople").innerHTML = [["all", "みんな", all.length], ...people.map(u => [u, personName(u), cnt(u)])].map(([u, n, c]) =>
+    `<button data-who="${esc(u)}" class="${u === wantWho ? "active" : ""}">${esc(n)}<span class="n">${c}</span></button>`).join("");
+  $("wantPeople").querySelectorAll("[data-who]").forEach(el => el.onclick = () => { wantWho = el.dataset.who; renderWant(); });
+  const mine = wantWho === "all" ? all : all.filter(b => wanterOf(b) === wantWho);
+  const wants = filterSort(mine, $("wantSearch").value, "all", $("wantSort").value);
   const ul = $("wantList");
   ul.innerHTML = !all.length ? `<li class="empty">まだ何もありません。<br>本屋で気になった本のバーコードをスキャンしてください。</li>`
     : !wants.length ? `<li class="empty">当てはまる本はありません</li>` : wants.map(b => {
     const locked = shelfOf(b) === "home" && !canWriteHome();
-    const when = `<br><span class="wanted-at">♡ ${fmtDay(b.createdAt)} に追加${b.pending ? "・書名はあとで調べます" : ""}</span>`;
+    const who = multi ? `<br><span class="wanter">♡ ${esc(wanterOf(b) === "me" ? "自分" : personName(wanterOf(b)) + "さん")}がほしい${shelfOf(b) === "my" ? "・🔒 自分だけ" : ""}</span>` : "";
+    const when = `<br><span class="wanted-at">${fmtDay(b.createdAt)} に追加${b.pending ? "・書名はあとで調べます" : ""}</span>${who}`;
     return `<li>${bookCard(b, locked ? "" :
       `<button class="small" data-bought="${esc(b.id)}" data-shelf="${shelfOf(b)}">買った（本棚へ）</button>
        <button class="small secondary" data-edit="${esc(b.id)}" data-shelf="${shelfOf(b)}">編集</button>
-       <button class="small danger" data-del="${esc(b.id)}" data-shelf="${shelfOf(b)}">削除</button>`, true, when)}</li>`;
+       <button class="small danger" data-del="${esc(b.id)}" data-shelf="${shelfOf(b)}">削除</button>`, false, when)}</li>`;
   }).join("");
   const pick = (el, key) => wants.find(b => b.id === el.dataset[key] && shelfOf(b) === el.dataset.shelf);
   ul.querySelectorAll("[data-bought]").forEach(el => el.onclick = async () => {
@@ -390,11 +412,6 @@ async function renderWant() {
 }
 $("wantSearch").addEventListener("input", renderWant);
 $("wantSort").addEventListener("change", renderWant);
-document.querySelectorAll("[data-wscope]").forEach(c => c.onclick = () => {
-  wantScope = c.dataset.wscope;
-  document.querySelectorAll("[data-wscope]").forEach(x => x.classList.toggle("active", x === c));
-  renderWant();
-});
 window.addEventListener("online", () => { if (tab === "want") renderWant(); });
 
 async function addFlow(isbn) {
