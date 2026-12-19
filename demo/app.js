@@ -96,7 +96,20 @@ function newBook(info, shelfId = defaultShelfId()) {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const statusEl = $("status"), resultEl = $("result");
-let tab = "check", mode = "check", busy = false, scopeFilter = "all";
+let tab = "check", mode = "check", busy = false, scopeFilter = "all", wantScope = "all";
+// 一覧の絞り込み・並べ替え（本棚とほしい本リストで共用）
+function filterSort(items, q, scope, sort) {
+  q = q.trim().normalize("NFKC").toLowerCase();
+  let list = items;
+  if (homeId() && scope !== "all") list = list.filter(b => shelfOf(b) === scope);
+  if (q) list = list.filter(b => `${b.title} ${b.author} ${b.publisher} ${b.memo} ${b.isbn}`.normalize("NFKC").toLowerCase().includes(q));
+  const coll = new Intl.Collator("ja");
+  if (sort === "new") list.sort((a, b) => b.createdAt - a.createdAt);
+  if (sort === "old") list.sort((a, b) => a.createdAt - b.createdAt);
+  if (sort === "title") list.sort((a, b) => coll.compare(a.title, b.title));
+  if (sort === "author") list.sort((a, b) => coll.compare(a.author || "ん", b.author || "ん"));
+  return list;
+}
 
 function toast(msg) {
   const t = $("toast");
@@ -153,6 +166,7 @@ function setTab(t) {
   const scan = t === "check" || t === "add" || t === "want";
   $("scanArea").classList.toggle("hidden", !scan);
   $("wantArea").classList.toggle("hidden", t !== "want");
+  $("viewer").classList.toggle("compact", t === "want");
   $("shelfArea").classList.toggle("hidden", t !== "shelf");
   $("shareArea").classList.toggle("hidden", t !== "share");
   if (scan) {
@@ -342,16 +356,20 @@ async function doFillWant(w) {
   }
 }
 async function renderWant() {
-  const wants = (await allWants()).sort((a, b) => b.createdAt - a.createdAt);
+  const all = await allWants();
+  $("wantScopeChips").classList.toggle("hidden", !homeId());
+  $("wantHead").textContent = `ほしい本リスト（${all.length}冊）`;
+  const wants = filterSort(all, $("wantSearch").value, wantScope, $("wantSort").value);
   const ul = $("wantList");
-  ul.innerHTML = wants.length ? wants.map(b => {
+  ul.innerHTML = !all.length ? `<li class="empty">まだ何もありません。<br>本屋で気になった本のバーコードをスキャンしてください。</li>`
+    : !wants.length ? `<li class="empty">当てはまる本はありません</li>` : wants.map(b => {
     const locked = shelfOf(b) === "home" && !canWriteHome();
     const when = `<br><span class="wanted-at">♡ ${fmtDay(b.createdAt)} に追加${b.pending ? "・書名はあとで調べます" : ""}</span>`;
     return `<li>${bookCard(b, locked ? "" :
       `<button class="small" data-bought="${esc(b.id)}" data-shelf="${shelfOf(b)}">買った（本棚へ）</button>
        <button class="small secondary" data-edit="${esc(b.id)}" data-shelf="${shelfOf(b)}">編集</button>
        <button class="small danger" data-del="${esc(b.id)}" data-shelf="${shelfOf(b)}">削除</button>`, true, when)}</li>`;
-  }).join("") : `<li class="empty">まだ何もありません。<br>本屋で気になった本のバーコードをスキャンしてください。</li>`;
+  }).join("");
   const pick = (el, key) => wants.find(b => b.id === el.dataset[key] && shelfOf(b) === el.dataset.shelf);
   ul.querySelectorAll("[data-bought]").forEach(el => el.onclick = async () => {
     const w = pick(el, "bought");
@@ -368,8 +386,15 @@ async function renderWant() {
     renderWant(); refreshCount();
   });
   // 圏外で記録した本の書名を埋める
-  if (navigator.onLine) wants.filter(w => w.pending).forEach(w => fillWant(w));
+  if (navigator.onLine) all.filter(w => w.pending).forEach(w => fillWant(w));
 }
+$("wantSearch").addEventListener("input", renderWant);
+$("wantSort").addEventListener("change", renderWant);
+document.querySelectorAll("[data-wscope]").forEach(c => c.onclick = () => {
+  wantScope = c.dataset.wscope;
+  document.querySelectorAll("[data-wscope]").forEach(x => x.classList.toggle("active", x === c));
+  renderWant();
+});
 window.addEventListener("online", () => { if (tab === "want") renderWant(); });
 
 async function addFlow(isbn) {
@@ -465,15 +490,7 @@ $("editDialog").addEventListener("close", async () => {
 async function renderShelf() {
   const books = await allBooks();
   $("scopeChips").classList.toggle("hidden", !homeId());
-  const q = $("search").value.trim().normalize("NFKC").toLowerCase();
-  let list = books;
-  if (homeId() && scopeFilter !== "all") list = list.filter(b => shelfOf(b) === scopeFilter);
-  if (q) list = list.filter(b => `${b.title} ${b.author} ${b.publisher} ${b.memo}`.normalize("NFKC").toLowerCase().includes(q));
-  const sort = $("sort").value;
-  const coll = new Intl.Collator("ja");
-  if (sort === "new") list.sort((a, b) => b.createdAt - a.createdAt);
-  if (sort === "title") list.sort((a, b) => coll.compare(a.title, b.title));
-  if (sort === "author") list.sort((a, b) => coll.compare(a.author || "ん", b.author || "ん"));
+  const list = filterSort(books, $("search").value, scopeFilter, $("sort").value);
 
   const ul = $("list");
   if (!books.length) {

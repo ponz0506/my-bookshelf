@@ -149,6 +149,16 @@ dialog label.check { margin-top: 14px; }
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+/* ほしい本リスト：一覧を見やすくするため、カメラを止めている間はスキャン窓を小さくする */
+.viewer.compact:not(.on) { aspect-ratio: auto; height: 64px; }
+.viewer.compact:not(.on) .guide, .viewer.compact:not(.on) .guide-text { display: none; }
+.viewer.compact:not(.on) button.start { flex-direction: row; padding-top: 0; gap: 8px; }
+#wantArea h3:first-child { margin-top: 18px; }
+#wantArea .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+#wantArea .tools .search { flex: 1; min-width: 0; }
+#wantArea .tools .sortrow { margin: 0; }
+#wantArea .tools .chips { flex-basis: 100%; margin-top: 0; }
+#wantSort { padding: 12px 10px; font-size: 14px; }
 /* ほしい本リスト */
 .want-note { margin: 10px 2px 0; font-size: 14px; font-weight: 700; color: #c2185b; }
 .wanted-at { color: #c2185b; }

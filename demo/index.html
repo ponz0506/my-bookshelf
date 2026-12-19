@@ -47,7 +47,23 @@
 
   <!-- ほしい本リスト（スキャン窓の下に出す） -->
   <section id="wantArea" class="hidden">
-    <h3>ほしい本リスト</h3>
+    <h3 id="wantHead">ほしい本リスト</h3>
+    <div class="tools">
+    <input id="wantSearch" class="search" type="search" placeholder="タイトル・著者で検索">
+    <div class="chips hidden" id="wantScopeChips" style="order:3">
+      <button data-wscope="all" class="chip active">すべて</button>
+      <button data-wscope="home" class="chip">🏠 わが家</button>
+      <button data-wscope="my" class="chip">🔒 自分だけ</button>
+    </div>
+    <div class="sortrow">
+      <select id="wantSort" aria-label="並べ替え">
+        <option value="new">追加が新しい順</option>
+        <option value="old">追加が古い順</option>
+        <option value="title">タイトル順</option>
+        <option value="author">著者順</option>
+      </select>
+    </div>
+    </div>
     <ul id="wantList" class="list"></ul>
   </section>
 
