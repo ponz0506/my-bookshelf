@@ -415,7 +415,7 @@ function renderShare() {
       <div class="panel">
         <h2>わが家の本棚</h2>
         <p class="note">同居人と本棚を共有すると、どちらかが登録した本が相手のスマホにも自動で反映されます。本屋で「持ってる？」を確かめるときも、家族の本まで含めて判定します。</p>
-        <input id="shareName" placeholder="あなたの呼び名（例：たかき）" value="${esc(name)}" maxlength="20">
+        <input id="shareName" placeholder="あなたの呼び名" value="${esc(name)}" maxlength="20">
       </div>
       <div class="panel">
         <h2>はじめて使う人</h2>
