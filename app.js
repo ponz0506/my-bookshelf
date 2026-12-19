@@ -130,7 +130,7 @@ function wanterOf(b) {
   return b.addedBy || "?";
 }
 function personName(u) {
-  if (u === "me") { const n = (share.household && share.household.names || {})[share.uid] || localStorage.getItem(NAME_KEY); return n ? `${n}（自分）` : "自分"; }
+  if (u === "me") { const n = (share.household && share.household.names || {})[share.uid] || localStorage.getItem(NAME_KEY); return n && n !== "自分" ? `${n}（自分）` : "自分"; }
   const h = share.household || {};
   return (h.names && h.names[u]) || (h.formerNames && h.formerNames[u]) || "同居人";
 }
