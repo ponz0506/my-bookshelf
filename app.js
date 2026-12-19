@@ -416,6 +416,19 @@ async function renderWant() {
     toast("外しました");
     renderWant(); refreshCount();
   });
+  // 端末内に置いたほしい本（つながっていなかったときの分や、以前「自分だけ」にした分）は共有に移す
+  if (canWriteHome() && share.booksLoaded && !renderWant.moving) {
+    const local = all.filter(b => shelfOf(b) === "my");
+    if (local.length) {
+      renderWant.moving = true;
+      for (const b of local) {
+        await localDelete(b.id);
+        if (!share.books.some(x => x.isbn && x.isbn === b.isbn)) await putBook({ ...b, shelfId: homeId(), addedBy: share.uid, updatedAt: Date.now() });
+      }
+      renderWant.moving = false;
+      return renderWant();
+    }
+  }
   // 圏外で記録した本の書名を埋める
   if (navigator.onLine) all.filter(w => w.pending).forEach(w => fillWant(w));
 }
@@ -473,7 +486,8 @@ function openEdit(book, preset = {}) {
   for (const k of ["title", "author", "publisher", "isbn", "memo"]) f.elements[k].value = src[k] || "";
   f.elements.isbn.disabled = !!book; // 登録済みの本のISBNは変えない（IDに使っているため）
   f.elements.private.checked = book ? shelfOf(book) === "my" : $("privateAdd").checked;
-  $("privateEditRow").classList.toggle("hidden", !canWriteHome());
+  // ほしい本は常に共有なので「自分だけ」は選ばせない
+  $("privateEditRow").classList.toggle("hidden", !canWriteHome() || (book && isWant(book)) || tab === "want");
   $("editTitle").textContent = book ? "本の情報を編集" : "手入力で登録";
   $("editDialog").returnValue = "";
   $("editDialog").showModal();
@@ -484,7 +498,8 @@ $("editDialog").addEventListener("close", async () => {
   const f = $("editForm");
   const v = Object.fromEntries(["title", "author", "publisher", "isbn", "memo"].map(k => [k, f.elements[k].value.trim()]));
   if (!v.title) return;
-  const targetShelf = canWriteHome() && !f.elements.private.checked ? homeId() : "my";
+  const wantEdit = editing && isWant(editing);
+  const targetShelf = canWriteHome() && (wantEdit || !f.elements.private.checked) ? homeId() : wantEdit ? editing.shelfId : "my";
   if (editing) {
     const updated = { ...editing, title: v.title, author: v.author, publisher: v.publisher, memo: v.memo, updatedAt: Date.now() };
     delete updated.pending; // 手で直したら、自動で書名を埋めない
@@ -492,7 +507,7 @@ $("editDialog").addEventListener("close", async () => {
       // 置き場所を変えた：元の本棚から消して、もう一方に入れる
       await deleteBook(editing);
       updated.shelfId = targetShelf;
-      toast(targetShelf === "my" ? "自分だけの本棚に移しました" : "わが家の本棚に移しました");
+      toast(wantEdit ? "保存しました" : targetShelf === "my" ? "自分だけの本棚に移しました" : "わが家の本棚に移しました");
     } else toast("保存しました");
     await putBook(updated);
     if (tab === "want") renderWant(); else renderShelf();
