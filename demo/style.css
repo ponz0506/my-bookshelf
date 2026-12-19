@@ -152,7 +152,7 @@ dialog label.check { margin-top: 14px; }
 /* ほしい本リスト：一覧を見やすくするため、カメラを止めている間はスキャン窓を小さくする */
 .viewer.compact:not(.on) { aspect-ratio: auto; height: 64px; }
 .viewer.compact:not(.on) .guide, .viewer.compact:not(.on) .guide-text { display: none; }
-.viewer.compact:not(.on) button.start { flex-direction: row; padding-top: 0; gap: 8px; }
+.viewer.compact:not(.on) button.start { flex-direction: row; padding: 0; gap: 8px; }
 #wantArea h3:first-child { margin-top: 18px; }
 #wantArea .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
 #wantArea .tools .search { flex: 1; min-width: 0; }
