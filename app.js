@@ -96,7 +96,7 @@ function newBook(info, shelfId = defaultShelfId()) {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const statusEl = $("status"), resultEl = $("result");
-let tab = "check", mode = "check", busy = false, scopeFilter = "all", wantScope = "all";
+let tab = "check", mode = "check", busy = false, scopeFilter = "all", wantWho = "all";
 // 一覧の絞り込み・並べ替え（本棚とほしい本リストで共用）
 function filterSort(items, q, scope, sort) {
   q = q.trim().normalize("NFKC").toLowerCase();
@@ -123,6 +123,22 @@ function whoAdded(b) {
   const h = share.household || {};
   const n = (h.names && h.names[b.addedBy]) || (h.formerNames && h.formerNames[b.addedBy]);
   return n ? `${n}さんが登録` : "同居人が登録";
+}
+// ほしい本を「誰がほしいか」：登録した人。自分だけの本棚に入れた本は必ず自分
+function wanterOf(b) {
+  if (shelfOf(b) === "my" || b.addedBy === share.uid || b.addedBy === "me") return "me";
+  return b.addedBy || "?";
+}
+// 絞り込みは呼び名でまとめる（機種変更などで入り直した同じ人を1人として扱う）。自分と同じ呼び名なら自分
+function personKey(u) {
+  if (u === "me") return "me";
+  const n = personName(u), mine = personName("me").replace(/（自分）$/, "");
+  return n === mine ? "me" : n === "同居人" ? `u:${u}` : `n:${n}`;
+}
+function personName(u) {
+  if (u === "me") { const n = (share.household && share.household.names || {})[share.uid] || localStorage.getItem(NAME_KEY); return n && n !== "自分" ? `${n}（自分）` : "自分"; }
+  const h = share.household || {};
+  return (h.names && h.names[u]) || (h.formerNames && h.formerNames[u]) || "同居人";
 }
 function coverHtml(b) {
   return b.cover
@@ -184,7 +200,8 @@ function setTab(t) {
   if (t === "share") renderShare();
   refreshCount();
 }
-const privateRowVisible = () => (tab === "add" || tab === "want") && !!homeId();
+// ほしい本は「誰がほしいか」を共有するのが目的なので、自分だけにはしない
+const privateRowVisible = () => tab === "add" && !!homeId();
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
 $("privateAdd").checked = localStorage.getItem(PRIVATE_KEY) === "1";
 $("privateAdd").onchange = () => localStorage.setItem(PRIVATE_KEY, $("privateAdd").checked ? "1" : "0");
@@ -234,7 +251,8 @@ async function checkFlow(isbn) {
     return;
   }
   const wanted = await findWant(isbn);
-  const wantNote = wanted ? `<p class="want-note">♡ ほしい本リストに入っています（${fmtDay(wanted.createdAt)}）</p>` : "";
+  const wantWhoText = wanted && homeId() ? (personKey(wanterOf(wanted)) === "me" ? "自分が" : `${personName(wanterOf(wanted))}さんが`) : "";
+  const wantNote = wanted ? `<p class="want-note">♡ ${esc(wantWhoText)}ほしい本リストに入れています（${fmtDay(wanted.createdAt)}）</p>` : "";
   resultEl.innerHTML = `<div class="verdict none"><div class="big">持っていません</div>
     <div class="small">似た本がないか調べています…</div></div>${wantNote}${sharedNote()}`;
   const info = navigator.onLine ? await lookupIsbn(isbn) : null;
@@ -281,7 +299,7 @@ function bindWantBtn(isbn, info) {
 // 書籍情報が取れなかったとき（圏外など）は仮の書名で記録し、あとでつながったときに埋める
 function wantFromInfo(isbn, info) {
   const base = info || { isbn, title: `ISBN ${isbn}`, cover: `https://ndlsearch.ndl.go.jp/thumbnail/${isbn}.jpg`, source: "" };
-  const w = newBook(base);
+  const w = newBook(base, canWriteHome() ? homeId() : "my"); // つながっていないときだけ、端末内に置く
   w.list = "want";
   if (!info) w.pending = true;
   return w;
@@ -357,18 +375,31 @@ async function doFillWant(w) {
 }
 async function renderWant() {
   const all = await allWants();
-  $("wantScopeChips").classList.toggle("hidden", !homeId());
   $("wantHead").textContent = `ほしい本リスト（${all.length}冊）`;
-  const wants = filterSort(all, $("wantSearch").value, wantScope, $("wantSort").value);
+  // 人ごとの絞り込み：自分 → ほかのメンバー → （抜けた人など）リストにいる人
+  const people = new Map([["me", personName("me")]]); // 絞り込みの鍵 → 表示名
+  const add = (u) => { const k = personKey(u); if (!people.has(k)) people.set(k, personName(u)); };
+  ((share.household && share.household.members) || []).filter(u => u !== share.uid).forEach(add);
+  all.forEach(b => add(wanterOf(b)));
+  const multi = !!homeId();
+  if (!people.has(wantWho) && wantWho !== "all") wantWho = "all";
+  const cnt = (k) => all.filter(b => personKey(wanterOf(b)) === k).length;
+  $("wantPeople").classList.toggle("hidden", !multi);
+  $("wantPeople").innerHTML = [["all", "みんな", all.length], ...[...people].map(([k, n]) => [k, n, cnt(k)])].map(([u, n, c]) =>
+    `<button data-who="${esc(u)}" class="${u === wantWho ? "active" : ""}">${esc(n)}<span class="n">${c}</span></button>`).join("");
+  $("wantPeople").querySelectorAll("[data-who]").forEach(el => el.onclick = () => { wantWho = el.dataset.who; renderWant(); });
+  const mine = wantWho === "all" ? all : all.filter(b => personKey(wanterOf(b)) === wantWho);
+  const wants = filterSort(mine, $("wantSearch").value, "all", $("wantSort").value);
   const ul = $("wantList");
   ul.innerHTML = !all.length ? `<li class="empty">まだ何もありません。<br>本屋で気になった本のバーコードをスキャンしてください。</li>`
     : !wants.length ? `<li class="empty">当てはまる本はありません</li>` : wants.map(b => {
     const locked = shelfOf(b) === "home" && !canWriteHome();
-    const when = `<br><span class="wanted-at">♡ ${fmtDay(b.createdAt)} に追加${b.pending ? "・書名はあとで調べます" : ""}</span>`;
+    const who = multi ? `<br><span class="wanter">♡ ${esc(personKey(wanterOf(b)) === "me" ? "自分" : personName(wanterOf(b)) + "さん")}がほしい${shelfOf(b) === "my" ? "・🔒 自分だけ" : ""}</span>` : "";
+    const when = `<br><span class="wanted-at">${fmtDay(b.createdAt)} に追加${b.pending ? "・書名はあとで調べます" : ""}</span>${who}`;
     return `<li>${bookCard(b, locked ? "" :
       `<button class="small" data-bought="${esc(b.id)}" data-shelf="${shelfOf(b)}">買った（本棚へ）</button>
        <button class="small secondary" data-edit="${esc(b.id)}" data-shelf="${shelfOf(b)}">編集</button>
-       <button class="small danger" data-del="${esc(b.id)}" data-shelf="${shelfOf(b)}">削除</button>`, true, when)}</li>`;
+       <button class="small danger" data-del="${esc(b.id)}" data-shelf="${shelfOf(b)}">削除</button>`, false, when)}</li>`;
   }).join("");
   const pick = (el, key) => wants.find(b => b.id === el.dataset[key] && shelfOf(b) === el.dataset.shelf);
   ul.querySelectorAll("[data-bought]").forEach(el => el.onclick = async () => {
@@ -385,16 +416,24 @@ async function renderWant() {
     toast("外しました");
     renderWant(); refreshCount();
   });
+  // 端末内に置いたほしい本（つながっていなかったときの分や、以前「自分だけ」にした分）は共有に移す
+  if (canWriteHome() && share.booksLoaded && !renderWant.moving) {
+    const local = all.filter(b => shelfOf(b) === "my");
+    if (local.length) {
+      renderWant.moving = true;
+      for (const b of local) {
+        await localDelete(b.id);
+        if (!share.books.some(x => x.isbn && x.isbn === b.isbn)) await putBook({ ...b, shelfId: homeId(), addedBy: share.uid, updatedAt: Date.now() });
+      }
+      renderWant.moving = false;
+      return renderWant();
+    }
+  }
   // 圏外で記録した本の書名を埋める
   if (navigator.onLine) all.filter(w => w.pending).forEach(w => fillWant(w));
 }
 $("wantSearch").addEventListener("input", renderWant);
 $("wantSort").addEventListener("change", renderWant);
-document.querySelectorAll("[data-wscope]").forEach(c => c.onclick = () => {
-  wantScope = c.dataset.wscope;
-  document.querySelectorAll("[data-wscope]").forEach(x => x.classList.toggle("active", x === c));
-  renderWant();
-});
 window.addEventListener("online", () => { if (tab === "want") renderWant(); });
 
 async function addFlow(isbn) {
@@ -447,7 +486,8 @@ function openEdit(book, preset = {}) {
   for (const k of ["title", "author", "publisher", "isbn", "memo"]) f.elements[k].value = src[k] || "";
   f.elements.isbn.disabled = !!book; // 登録済みの本のISBNは変えない（IDに使っているため）
   f.elements.private.checked = book ? shelfOf(book) === "my" : $("privateAdd").checked;
-  $("privateEditRow").classList.toggle("hidden", !canWriteHome());
+  // ほしい本は常に共有なので「自分だけ」は選ばせない
+  $("privateEditRow").classList.toggle("hidden", !canWriteHome() || (book && isWant(book)) || tab === "want");
   $("editTitle").textContent = book ? "本の情報を編集" : "手入力で登録";
   $("editDialog").returnValue = "";
   $("editDialog").showModal();
@@ -458,7 +498,8 @@ $("editDialog").addEventListener("close", async () => {
   const f = $("editForm");
   const v = Object.fromEntries(["title", "author", "publisher", "isbn", "memo"].map(k => [k, f.elements[k].value.trim()]));
   if (!v.title) return;
-  const targetShelf = canWriteHome() && !f.elements.private.checked ? homeId() : "my";
+  const wantEdit = editing && isWant(editing);
+  const targetShelf = canWriteHome() && (wantEdit || !f.elements.private.checked) ? homeId() : wantEdit ? editing.shelfId : "my";
   if (editing) {
     const updated = { ...editing, title: v.title, author: v.author, publisher: v.publisher, memo: v.memo, updatedAt: Date.now() };
     delete updated.pending; // 手で直したら、自動で書名を埋めない
@@ -466,7 +507,7 @@ $("editDialog").addEventListener("close", async () => {
       // 置き場所を変えた：元の本棚から消して、もう一方に入れる
       await deleteBook(editing);
       updated.shelfId = targetShelf;
-      toast(targetShelf === "my" ? "自分だけの本棚に移しました" : "わが家の本棚に移しました");
+      toast(wantEdit ? "保存しました" : targetShelf === "my" ? "自分だけの本棚に移しました" : "わが家の本棚に移しました");
     } else toast("保存しました");
     await putBook(updated);
     if (tab === "want") renderWant(); else renderShelf();
@@ -674,7 +715,7 @@ function renderShare() {
   };
   $("leaveHome").onclick = async () => {
     if (!confirm("わが家の本棚から抜けますか？\nこのスマホでは、わが家の本が表示されなくなります。")) return;
-    try { await withTimeout(share.backend.leaveHousehold(), 10000); } catch (_) {}
+    try { await withTimeout(share.backend.leaveHousehold((h.names || {})[share.uid] || localStorage.getItem(NAME_KEY) || ""), 10000); } catch (_) {}
     setHome(null);
     toast("抜けました");
   };

@@ -68,11 +68,13 @@ export async function joinHousehold(code, name) {
   await updateDoc(doc(fs, "households", code), { members: arrayUnion(uid), [`names.${uid}`]: name });
   return code;
 }
-export async function leaveHousehold() {
+// 抜けても、登録した本の「誰が登録・誰がほしい」表示用に名前は残す
+export async function leaveHousehold(name) {
   if (!hid) return;
   const id = hid;
   stopWatch(); hid = null;
-  await updateDoc(doc(fs, "households", id), { members: arrayRemove(uid), [`names.${uid}`]: deleteField(), [`devices.${uid}`]: deleteField() });
+  await updateDoc(doc(fs, "households", id), { members: arrayRemove(uid), [`names.${uid}`]: deleteField(), [`devices.${uid}`]: deleteField(),
+    [`formerNames.${uid}`]: name || "" });
 }
 
 // この端末の種類と、最後に開いた日時を名簿に書く（同じ人が別の端末から入ったときに見分けるため）
