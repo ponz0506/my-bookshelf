@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="my本棚">
+
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>my本棚</title>
+<link rel="stylesheet" href="style.css?v=3">
+</head>
+<body>
+<div style="background:#c2620a;color:#fff;font-size:12px;text-align:center;padding:6px">試作版：本番・同居人には反映されません（同居人の本は見本です）</div>
+<header>
+  <h1 id="pageTitle">持ってる？</h1>
+  <span id="count" class="count"></span>
+</header>
+
+<main>
+  <!-- スキャン（チェック・登録で共用） -->
+  <section id="scanArea">
+    <p class="mode-hint" id="modeHint"></p>
+    <label class="check hidden" id="privateAddRow"><input type="checkbox" id="privateAdd"> 🔒 自分だけの本棚に入れる（同居人には見えません）</label>
+    <div class="viewer" id="viewer">
+      <video id="video" playsinline muted></video>
+      <div class="guide"><div class="laser"></div></div>
+      <p class="guide-text">上の段（978…）のバーコードを枠に</p>
+      <button id="startBtn" class="start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M14 9v6M16.5 9v6"/></svg>タップしてスキャン</button>
+      <button id="stopBtn" class="stop hidden">止める</button>
+      <div class="flash" id="flash"></div>
+    </div>
+    <div class="manual">
+      <input id="isbnInput" inputmode="numeric" placeholder="ISBNを手入力（10桁か13桁）" autocomplete="off">
+      <button id="lookupBtn">調べる</button>
+    </div>
+    <div class="status" id="status"></div>
+    <div id="result"></div>
+    <div id="recentArea" class="hidden">
+      <h3>さっき調べた本</h3>
+      <ul id="recentList" class="recent"></ul>
+    </div>
+    <button id="manualAddOpen" class="link hidden-check">バーコードがない本を手入力で登録</button>
+  </section>
+
+  <!-- ほしい本リスト（スキャン窓の下に出す） -->
+  <section id="wantArea" class="hidden">
+    <h3 id="wantHead">ほしい本リスト</h3>
+    <div class="tools">
+    <input id="wantSearch" class="search" type="search" placeholder="タイトル・著者で検索">
+    <div class="people hidden" id="wantPeople" style="order:3"></div>
+    <div class="sortrow">
+      <select id="wantSort" aria-label="並べ替え">
+        <option value="new">追加が新しい順</option>
+        <option value="old">追加が古い順</option>
+        <option value="title">タイトル順</option>
+        <option value="author">著者順</option>
+      </select>
+    </div>
+    </div>
+    <ul id="wantList" class="list"></ul>
+  </section>
+
+  <!-- 共有 -->
+  <section id="shareArea" class="hidden"><div id="shareBody"></div></section>
+
+  <!-- 本棚 -->
+  <section id="shelfArea" class="hidden">
+    <input id="search" class="search" type="search" placeholder="タイトル・著者で検索">
+    <div class="chips hidden" id="scopeChips">
+      <button data-scope="all" class="chip active">すべて</button>
+      <button data-scope="home" class="chip">🏠 わが家</button>
+      <button data-scope="my" class="chip">🔒 自分だけ</button>
+    </div>
+    <div class="sortrow">
+      <select id="sort">
+        <option value="new">登録が新しい順</option>
+        <option value="title">タイトル順</option>
+        <option value="author">著者順</option>
+      </select>
+    </div>
+    <ul id="list" class="list"></ul>
+
+    <h3>バックアップ</h3>
+    <p class="note">機種変更やブラウザのデータ削除に備えて、ときどき書き出しておいてください。書き出したファイルは同居人のスマホに取り込むこともできます。</p>
+    <div class="row">
+      <button id="exportBtn" class="secondary">書き出す</button>
+      <button id="importBtn" class="secondary">取り込む</button>
+    </div>
+    <input id="importFile" type="file" accept="application/json,.json" class="hidden">
+    <p class="note" id="lastBackup"></p>
+  </section>
+</main>
+
+<!-- 手入力・編集フォーム -->
+<dialog id="editDialog">
+  <form method="dialog" id="editForm">
+    <h2 id="editTitle">手入力で登録</h2>
+    <label>タイトル<input name="title" required></label>
+    <label>著者<input name="author"></label>
+    <label>出版社<input name="publisher"></label>
+    <label>ISBN（任意）<input name="isbn" inputmode="numeric"></label>
+    <label>メモ<input name="memo" placeholder="例：文庫版・リビングの棚"></label>
+    <label class="check hidden" id="privateEditRow"><input type="checkbox" name="private"> 🔒 自分だけの本棚に入れる</label>
+    <div class="row">
+      <button value="cancel" class="secondary" formnovalidate>やめる</button>
+      <button value="save" id="editSave">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<nav class="tabs" aria-label="メニュー">
+  <button data-tab="check" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span>持ってる？</span></button>
+  <button data-tab="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>登録</span></button>
+  <button data-tab="want"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>ほしい</span></button>
+  <button data-tab="shelf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M10 4v16M15 5l4 14.5"/></svg><span>本棚</span></button>
+  <button data-tab="share"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.5"/><circle cx="17" cy="10" r="2.5"/><path d="M3 19c.8-3.4 3.2-5 6-5s5.2 1.6 6 5M15.5 14.5c2.6 0 4.4 1.4 5 4"/></svg><span>共有</span></button>
+</nav>
+
+<div id="toast" class="toast"></div>
+
+<script type="module" src="app.js?v=3"></script>
+</body>
+</html>
