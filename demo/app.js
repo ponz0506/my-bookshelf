@@ -97,6 +97,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const statusEl = $("status"), resultEl = $("result");
 let tab = "check", mode = "check", busy = false, scopeFilter = "all", wantWho = "all";
+let wantSel = null, wantShown = []; // ほしい本の一括操作：選んでいる本（null なら選ぶモードではない）・いま表示している本
 // 一覧の絞り込み・並べ替え（本棚とほしい本リストで共用）
 function filterSort(items, q, scope, sort) {
   q = q.trim().normalize("NFKC").toLowerCase();
@@ -189,6 +190,7 @@ const hints = {
 };
 const titles = { check: "持ってる？", add: "本を登録", want: "ほしい本", shelf: "本棚", share: "共有" };
 function setTab(t) {
+  if (t !== "want" && wantSel) { wantSel = null; updateBulkBar(); }
   tab = t;
   $("pageTitle").textContent = titles[t];
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
@@ -404,21 +406,39 @@ async function renderWant() {
   const mine = wantWho === "all" ? all : all.filter(b => wantedByKey(b, wantWho));
   const wants = filterSort(mine, $("wantSearch").value, "all", $("wantSort").value);
   const ul = $("wantList");
+  const selecting = !!wantSel;
+  if (selecting) { // 消えた本は選択から外す
+    const keys = new Set(all.map(selKey));
+    for (const k of [...wantSel]) if (!keys.has(k)) wantSel.delete(k);
+  }
+  wantShown = wants;
+  $("wantSelectBtn").classList.toggle("hidden", !all.length || selecting || !all.some(b => !(shelfOf(b) === "home" && !canWriteHome())));
+  ul.classList.toggle("selecting", selecting);
+  updateBulkBar();
   ul.innerHTML = !all.length ? `<li class="empty">まだ何もありません。<br>本屋で気になった本のバーコードをスキャンしてください。</li>`
     : !wants.length ? `<li class="empty">当てはまる本はありません</li>` : wants.map(b => {
     const locked = shelfOf(b) === "home" && !canWriteHome();
     const who = multi ? `<br><span class="wanter">♡ ${esc(wantersText(b))}がほしい${shelfOf(b) === "my" ? "・🔒 自分だけ" : ""}</span>` : "";
     const when = `<br><span class="wanted-at">${fmtDay(b.createdAt)} に追加${b.pending ? "・書名はあとで調べます" : ""}</span>${who}`;
+    if (selecting) {
+      const k = selKey(b);
+      return `<li class="pickable ${wantSel.has(k) ? "picked" : ""} ${locked ? "locked" : ""}" data-pick="${esc(k)}"><span class="pickbox" aria-hidden="true"></span>${bookCard(b, "", false, when)}</li>`;
+    }
     return `<li>${bookCard(b, locked ? "" :
       `<button class="small" data-bought="${esc(b.id)}" data-shelf="${shelfOf(b)}">買った（本棚へ）</button>
        <button class="small secondary" data-edit="${esc(b.id)}" data-shelf="${shelfOf(b)}">編集</button>
        <button class="small danger" data-del="${esc(b.id)}" data-shelf="${shelfOf(b)}">削除</button>`, false, when)}</li>`;
   }).join("");
+  ul.querySelectorAll("li[data-pick]:not(.locked)").forEach(el => el.onclick = () => {
+    const k = el.dataset.pick;
+    wantSel.has(k) ? wantSel.delete(k) : wantSel.add(k);
+    el.classList.toggle("picked", wantSel.has(k));
+    updateBulkBar();
+  });
   const pick = (el, key) => wants.find(b => b.id === el.dataset[key] && shelfOf(b) === el.dataset.shelf);
   ul.querySelectorAll("[data-bought]").forEach(el => el.onclick = async () => {
     const w = pick(el, "bought");
-    if (await findByIsbn(w.isbn)) { await deleteBook(w); toast("もう本棚にあったので、リストから外しました"); }
-    else { await registerOwned(toOwned(w)); toast(shelfOf(w) === "my" ? "本棚に移しました" : "わが家の本棚に移しました"); }
+    toast(await markBought(w) ? "もう本棚にあったので、リストから外しました" : shelfOf(w) === "my" ? "本棚に移しました" : "わが家の本棚に移しました");
     renderWant(); refreshCount();
   });
   ul.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => openEdit(pick(el, "edit")));
@@ -445,6 +465,75 @@ async function renderWant() {
   // 圏外で記録した本の書名を埋める
   if (navigator.onLine) all.filter(w => w.pending).forEach(w => fillWant(w));
 }
+// 買った：本棚へ移す。もう本棚にあればリストから外すだけ（true を返す）
+async function markBought(w) {
+  if (w.isbn && await findByIsbn(w.isbn)) { await deleteBook(w); return true; }
+  await registerOwned(toOwned(w));
+  return false;
+}
+
+// ================= ほしい本の一括操作 =================
+const selKey = (b) => `${shelfOf(b)}|${b.id}`;
+async function selectedWants() {
+  return (await allWants()).filter(b => wantSel && wantSel.has(selKey(b)) && !(shelfOf(b) === "home" && !canWriteHome()));
+}
+function updateBulkBar() {
+  const on = !!wantSel && tab === "want";
+  $("bulkBar").classList.toggle("hidden", !on);
+  document.body.classList.toggle("bulk", on);
+  if (!on) return;
+  const n = wantSel.size;
+  $("bulkCount").textContent = n ? `${n}冊を選んでいます` : "本をタップして選んでください";
+  const selectable = wantShown.filter(b => !(shelfOf(b) === "home" && !canWriteHome()));
+  const allPicked = selectable.length && selectable.every(b => wantSel.has(selKey(b)));
+  $("bulkAll").textContent = allPicked ? "選択を解除" : "表示中を全部選ぶ";
+  for (const id of ["bulkWho", "bulkBought", "bulkDel"]) $(id).disabled = !n;
+  $("bulkWho").classList.toggle("hidden", !homeId());
+}
+function endSelect() { wantSel = null; updateBulkBar(); if (tab === "want") renderWant(); }
+$("wantSelectBtn").onclick = () => { wantSel = new Set(); renderWant(); };
+$("bulkCancel").onclick = endSelect;
+$("bulkAll").onclick = () => {
+  const selectable = wantShown.filter(b => !(shelfOf(b) === "home" && !canWriteHome()));
+  const allPicked = selectable.every(b => wantSel.has(selKey(b)));
+  selectable.forEach(b => allPicked ? wantSel.delete(selKey(b)) : wantSel.add(selKey(b)));
+  renderWant();
+};
+$("bulkBought").onclick = async () => {
+  const list = await selectedWants();
+  if (!list.length || !confirm(`${list.length}冊を「買った」にして本棚へ移しますか？`)) return;
+  let already = 0;
+  for (const w of list) if (await markBought(w)) already++;
+  toast(`${list.length}冊を本棚へ移しました${already ? `（うち${already}冊はもう本棚にあったので外しただけ）` : ""}`);
+  refreshCount(); endSelect();
+};
+$("bulkDel").onclick = async () => {
+  const list = await selectedWants();
+  if (!list.length || !confirm(`${list.length}冊をほしい本リストから外しますか？`)) return;
+  for (const b of list) await deleteBook(b);
+  toast(`${list.length}冊を外しました`);
+  refreshCount(); endSelect();
+};
+$("bulkWho").onclick = async () => {
+  const list = await selectedWants();
+  if (!list.length) return;
+  $("bulkWhoTitle").textContent = `${list.length}冊のほしい人を変える`;
+  $("bulkWhoBoxes").innerHTML = wantWhoBoxes(list);
+  $("bulkWhoDialog").returnValue = "";
+  $("bulkWhoDialog").showModal();
+};
+$("bulkWhoSave").addEventListener("click", (e) => requireWanter(e, $("bulkWhoBoxes")));
+clearWanterError($("bulkWhoBoxes"));
+$("bulkWhoDialog").addEventListener("close", async () => {
+  if ($("bulkWhoDialog").returnValue !== "save") return;
+  const wanters = [...$("bulkWhoBoxes").querySelectorAll('[name="wantWho"]:checked')].map(el => el.value);
+  if (!wanters.length) return;
+  const list = await selectedWants();
+  for (const b of list) await putBook({ ...b, wantedBy: wanters, updatedAt: Date.now() });
+  toast(`${list.length}冊のほしい人を変えました`);
+  endSelect();
+});
+
 $("wantSearch").addEventListener("input", renderWant);
 $("wantSort").addEventListener("change", renderWant);
 window.addEventListener("online", () => { if (tab === "want") renderWant(); });
@@ -507,27 +596,31 @@ function openEdit(book, preset = {}) {
   $("editDialog").showModal();
 }
 // 編集画面の「ほしい人」：家のメンバー（と、いまほしい人に入っている抜けた人）から選ぶ
-function renderWantWho(book) {
-  $("wantWhoRow").classList.toggle("hidden", !book);
-  if (!book) { $("wantWhoBoxes").innerHTML = ""; return; }
-  const cur = new Set(wantersOf(book).map(personKey));
+// books：対象の本。全部の本でほしい人に入っている人にチェックを入れておく
+function wantWhoBoxes(books) {
   const people = new Map(); // 鍵 → [保存するID, 表示名]
   const add = (u) => { const k = personKey(u); if (!people.has(k)) people.set(k, [u === "me" ? share.uid : u, k === "me" ? personName("me") : personName(u)]); };
   add("me");
   ((share.household && share.household.members) || []).filter(u => u !== share.uid).forEach(add);
-  wantersOf(book).forEach(add);
-  $("wantWhoBoxes").innerHTML = [...people].map(([k, [u, n]]) =>
-    `<label class="check"><input type="checkbox" name="wantWho" value="${esc(u)}" ${cur.has(k) ? "checked" : ""}> ${esc(n)}</label>`).join("");
+  books.forEach(b => wantersOf(b).forEach(add));
+  return [...people].map(([k, [u, n]]) =>
+    `<label class="check"><input type="checkbox" name="wantWho" value="${esc(u)}" ${books.every(b => wantedByKey(b, k)) ? "checked" : ""}> ${esc(n)}</label>`).join("");
 }
+function renderWantWho(book) {
+  $("wantWhoRow").classList.toggle("hidden", !book);
+  $("wantWhoBoxes").innerHTML = book ? wantWhoBoxes([book]) : "";
+}
+// チェックが0人なら止めて知らせる（保存ボタンの click で使う）
+function requireWanter(e, box) {
+  if (box.querySelector('[name="wantWho"]:checked')) return;
+  e.preventDefault();
+  const first = box.querySelector('[name="wantWho"]');
+  first.setCustomValidity("ほしい人を1人以上選んでください"); first.reportValidity();
+}
+function clearWanterError(box) { box.addEventListener("change", () => box.querySelectorAll("input").forEach(el => el.setCustomValidity(""))); }
 // ほしい人が0人のままでは保存させない
-$("editSave").addEventListener("click", (e) => {
-  if (!$("wantWhoRow").classList.contains("hidden") && !$("editForm").querySelector('[name="wantWho"]:checked')) {
-    e.preventDefault();
-    const first = $("editForm").querySelector('[name="wantWho"]');
-    first.setCustomValidity("ほしい人を1人以上選んでください"); first.reportValidity();
-  }
-});
-$("wantWhoBoxes").addEventListener("change", () => $("wantWhoBoxes").querySelectorAll("input").forEach(el => el.setCustomValidity("")));
+$("editSave").addEventListener("click", (e) => { if (!$("wantWhoRow").classList.contains("hidden")) requireWanter(e, $("wantWhoBoxes")); });
+clearWanterError($("wantWhoBoxes"));
 $("manualAddOpen").onclick = () => openEdit(null);
 $("editDialog").addEventListener("close", async () => {
   if ($("editDialog").returnValue !== "save") return;

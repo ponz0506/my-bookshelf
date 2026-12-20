@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <title>my本棚</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div style="background:#c2620a;color:#fff;font-size:12px;text-align:center;padding:6px">試作版：本番・同居人には反映されません（同居人の本は見本です）</div>
@@ -47,7 +47,7 @@
 
   <!-- ほしい本リスト（スキャン窓の下に出す） -->
   <section id="wantArea" class="hidden">
-    <h3 id="wantHead">ほしい本リスト</h3>
+    <div class="listhead"><h3 id="wantHead">ほしい本リスト</h3><button id="wantSelectBtn" class="link small-link hidden">複数選ぶ</button></div>
     <div class="tools">
     <input id="wantSearch" class="search" type="search" placeholder="タイトル・著者で検索">
     <div class="people hidden" id="wantPeople" style="order:3"></div>
@@ -112,6 +112,27 @@
   </form>
 </dialog>
 
+<div id="bulkBar" class="bulkbar hidden">
+  <div class="bulktop"><span id="bulkCount"></span><button id="bulkAll" class="link small-link"></button><button id="bulkCancel" class="link small-link">やめる</button></div>
+  <div class="bulkbtns">
+    <button id="bulkWho" class="small secondary">♡ ほしい人</button>
+    <button id="bulkBought" class="small">買った</button>
+    <button id="bulkDel" class="small danger">外す</button>
+  </div>
+</div>
+
+<dialog id="bulkWhoDialog">
+  <form method="dialog">
+    <h2 id="bulkWhoTitle">ほしい人を変える</h2>
+    <p class="dialog-note">チェックした人が、選んだ本すべての「ほしい人」になります。</p>
+    <div id="bulkWhoBoxes" class="wantwho"></div>
+    <div class="row">
+      <button value="cancel" class="secondary" formnovalidate>やめる</button>
+      <button value="save" id="bulkWhoSave">変える</button>
+    </div>
+  </form>
+</dialog>
+
 <nav class="tabs" aria-label="メニュー">
   <button data-tab="check" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span>持ってる？</span></button>
   <button data-tab="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>登録</span></button>
@@ -122,6 +143,6 @@
 
 <div id="toast" class="toast"></div>
 
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>
