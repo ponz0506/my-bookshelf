@@ -46,7 +46,7 @@
 
   <!-- ほしい本リスト（スキャン窓の下に出す） -->
   <section id="wantArea" class="hidden">
-    <div class="listhead"><h3 id="wantHead">ほしい本リスト</h3><button id="wantSelectBtn" class="link small-link hidden">複数選ぶ</button></div>
+    <div class="listhead"><h3 id="wantHead">ほしい本リスト</h3><button id="wantSelectBtn" class="link small-link hidden">複数選択</button></div>
     <div class="tools">
     <input id="wantSearch" class="search" type="search" placeholder="タイトル・著者で検索">
     <div class="people hidden" id="wantPeople" style="order:3"></div>
@@ -80,6 +80,7 @@
         <option value="author">著者順</option>
       </select>
     </div>
+    <div class="listhead"><h3 id="shelfHead"></h3><button id="shelfSelectBtn" class="link small-link hidden">複数選択</button></div>
     <ul id="list" class="list"></ul>
 
     <h3>バックアップ</h3>
@@ -116,9 +117,27 @@
   <div class="bulkbtns">
     <button id="bulkWho" class="small secondary">♡ ほしい人</button>
     <button id="bulkBought" class="small">買った</button>
+    <button id="bulkToMy" class="small secondary">🔒 自分だけへ</button>
+    <button id="bulkToHome" class="small secondary">🏠 わが家へ</button>
+    <button id="bulkEdit" class="small secondary">編集</button>
     <button id="bulkDel" class="small danger">外す</button>
   </div>
 </div>
+
+<dialog id="bulkEditDialog">
+  <form method="dialog" id="bulkEditForm">
+    <h2 id="bulkEditTitle">まとめて編集</h2>
+    <p class="dialog-note">入力した項目だけ、選んだ本すべてを書きかえます。空欄の項目は変えません。</p>
+    <label>著者<input name="author"></label>
+    <label>出版社<input name="publisher"></label>
+    <label>メモ<input name="memo" placeholder="例：文庫版・リビングの棚"></label>
+    <label class="check"><input type="checkbox" name="clearMemo"> メモを消す</label>
+    <div class="row">
+      <button value="cancel" class="secondary" formnovalidate>やめる</button>
+      <button value="save">書きかえる</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="bulkWhoDialog">
   <form method="dialog">

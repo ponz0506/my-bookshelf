@@ -196,9 +196,11 @@ li.picked .pickbox { border-color: var(--accent); background: var(--accent) url(
 .bulkbar { position: fixed; left: 0; right: 0; bottom: calc(59px + env(safe-area-inset-bottom)); z-index: 20; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.06); padding: 8px 14px 10px; }
 .bulktop { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--sub); }
 .bulktop span { margin-right: auto; }
-.bulkbtns { display: flex; gap: 8px; margin-top: 6px; }
-.bulkbtns button { flex: 1; }
+.bulkbtns { display: flex; gap: 6px; margin-top: 6px; }
+.bulkbtns button { flex: 1 1 0; padding: 8px 4px; white-space: nowrap; }
 .bulkbtns button:disabled { opacity: .4; }
 body.bulk main { padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
 .dialog-note { font-size: 13px; color: var(--sub); margin: 0 0 4px; }
 #bulkWhoBoxes label.check { margin-top: 10px; }
+#shelfArea .listhead h3 { margin: 10px 4px 0; }
+.list li[data-key] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
