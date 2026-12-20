@@ -183,3 +183,24 @@ dialog label.check { margin-top: 14px; }
 .members .mname { font-size: 15px; font-weight: 700; }
 .members .mdev { grid-column: 1; font-size: 12px; color: var(--sub); line-height: 1.5; }
 .members button { grid-column: 2; grid-row: 1 / span 2; }
+dialog fieldset.wantwho { border: 0; padding: 0; margin: 12px 0 0; }
+dialog fieldset.wantwho legend { font-size: 13px; color: var(--sub); padding: 0; }
+dialog fieldset.wantwho label.check { margin-top: 8px; }
+.listhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+button.small-link { width: auto; margin: 0; padding: 4px 2px; font-size: 13px; font-weight: 700; }
+.list.selecting li.pickable { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.list.selecting li.pickable .card { flex: 1; min-width: 0; }
+.list.selecting li.locked { opacity: .45; cursor: default; }
+.pickbox { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #c3c8d2; background: #fff; }
+li.picked .pickbox { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; }
+.bulkbar { position: fixed; left: 0; right: 0; bottom: calc(59px + env(safe-area-inset-bottom)); z-index: 20; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.06); padding: 8px 14px 10px; }
+.bulktop { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--sub); }
+.bulktop span { margin-right: auto; }
+.bulkbtns { display: flex; gap: 6px; margin-top: 6px; }
+.bulkbtns button { flex: 1 1 0; padding: 8px 4px; white-space: nowrap; }
+.bulkbtns button:disabled { opacity: .4; }
+body.bulk main { padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
+.dialog-note { font-size: 13px; color: var(--sub); margin: 0 0 4px; }
+#bulkWhoBoxes label.check { margin-top: 10px; }
+#shelfArea .listhead h3 { margin: 10px 4px 0; }
+.list li[data-key] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
